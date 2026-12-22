@@ -44,5 +44,52 @@ void main() {
       expect(b.details, newDetails);
       expect(b.address, a.address);
     });
+
+    test('isSaved reflects savedAddressId presence', () {
+      expect(buildSelectedAddress().isSaved, isFalse);
+      final saved = buildSelectedAddress().copyWith(savedAddressId: 'abc');
+      expect(saved.isSaved, isTrue);
+    });
+
+    test('fromSaved copies label, type, receiver and id', () {
+      final saved = SavedAddress(
+        id: 'home-1',
+        label: 'Home',
+        type: AddressLabelType.home,
+        address: buildAddress(),
+        receiver: const Receiver(
+          name: 'Alice',
+          phone: '9876543210',
+          dialCode: '+91',
+        ),
+      );
+
+      final selected = SelectedAddress.fromSaved(saved);
+
+      expect(selected.savedAddressId, 'home-1');
+      expect(selected.isSaved, isTrue);
+      expect(selected.label, 'Home');
+      expect(selected.labelType, AddressLabelType.home);
+      expect(selected.receiver?.name, 'Alice');
+      expect(selected.address, saved.address);
+    });
+
+    test('JSON round-trip preserves label, labelType, receiver, savedId', () {
+      final original = SelectedAddress(
+        address: buildAddress(),
+        label: 'Work',
+        labelType: AddressLabelType.work,
+        receiver: const Receiver(name: 'Bob', phone: '12345', dialCode: '+1'),
+        savedAddressId: 'w-9',
+      );
+
+      final restored = SelectedAddress.fromJson(original.toJson());
+
+      expect(restored, original);
+      expect(restored.hashCode, original.hashCode);
+      expect(restored.labelType, AddressLabelType.work);
+      expect(restored.receiver, original.receiver);
+      expect(restored.savedAddressId, 'w-9');
+    });
   });
 }

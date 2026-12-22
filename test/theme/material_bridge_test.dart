@@ -61,15 +61,12 @@ void main() {
       expect(colors.destructiveForeground, onError);
     });
 
-    test('preserves base font family', () {
-      final base = FTheme.neutral.light.touch;
+    test('bridges the host font family onto the typography', () {
       final bridged = bridgeFromMaterial(
-        ThemeData(brightness: Brightness.light),
+        ThemeData(fontFamily: 'HostFont', brightness: Brightness.light),
       );
-      expect(
-        bridged.typography.body.fontFamily,
-        base.typography.body.fontFamily,
-      );
+      expect(bridged.typography.body.fontFamily, 'HostFont');
+      expect(bridged.typography.display.fontFamily, 'HostFont');
     });
   });
 
@@ -124,29 +121,65 @@ void main() {
       expect(resolved.colors.primary, const Color(0xFFBB86FC));
     });
 
-    testWidgets('falls back to the ambient Theme when nothing passed', (
-      tester,
-    ) async {
-      late FThemeData resolved;
-      const ambientPrimary = Color(0xFF6750A4);
+    testWidgets(
+      'does NOT auto-bridge the ambient Material theme when nothing passed',
+      (tester) async {
+        late FThemeData resolved;
+        const ambientPrimary = Color(0xFF6750A4);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            brightness: Brightness.light,
-            colorScheme: const ColorScheme.light(primary: ambientPrimary),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              brightness: Brightness.light,
+              colorScheme: const ColorScheme.light(primary: ambientPrimary),
+            ),
+            home: Builder(
+              builder: (context) {
+                resolved = resolveTheme(context);
+                return const SizedBox();
+              },
+            ),
           ),
-          home: Builder(
-            builder: (context) {
-              resolved = resolveTheme(context);
-              return const SizedBox();
-            },
-          ),
-        ),
-      );
+        );
 
-      expect(resolved.colors.brightness, Brightness.light);
-      expect(resolved.colors.primary, ambientPrimary);
-    });
+        // Falls back to forui neutral, NOT the ambient Material primary.
+        expect(resolved.colors.primary, isNot(ambientPrimary));
+        expect(resolved.colors, FTheme.neutral.light.touch.colors);
+      },
+    );
+
+    testWidgets(
+      'falls back to forui neutral per platform brightness when nothing passed',
+      (tester) async {
+        late FThemeData light;
+        late FThemeData dark;
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(platformBrightness: Brightness.light),
+            child: Builder(
+              builder: (context) {
+                light = resolveTheme(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        expect(light.colors.brightness, Brightness.light);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(platformBrightness: Brightness.dark),
+            child: Builder(
+              builder: (context) {
+                dark = resolveTheme(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        expect(dark.colors.brightness, Brightness.dark);
+      },
+    );
   });
 }

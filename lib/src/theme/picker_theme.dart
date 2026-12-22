@@ -3,6 +3,9 @@ import 'package:forui/forui.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/address_field_spec.dart';
+import '../models/address_label_type.dart';
+import '../models/address_picker_strings.dart';
+import '../models/saved_address.dart';
 import '../services/fallback_geocoding_service.dart';
 import '../services/geocoding_service.dart';
 import '../services/google_places_service.dart';
@@ -10,13 +13,15 @@ import '../services/photon_service.dart';
 
 /// Controls how the map tiles emulate dark mode via a [ColorFilter].
 enum MapDarkMode {
-  /// Follow the ambient [ThemeData.brightness] (default).
+  /// Follow the resolved ForUI theme brightness ([FColors.brightness]) — the
+  /// picker's own theme, never the host's ambient [ThemeData] (default).
   auto,
 
   /// Force light tiles — no filter applied.
   light,
 
-  /// Force dark tiles — invert + hue-rotate filter applied.
+  /// Force dark tiles — an invert + lighten [ColorFilter] is applied to the
+  /// OpenStreetMap tiles. No hue rotation.
   dark,
 }
 
@@ -51,6 +56,9 @@ class AddressPickerAttribution {
   static const AddressPickerAttribution osm = AddressPickerAttribution(
     text: '© OpenStreetMap contributors',
     uri: 'https://openstreetmap.org/copyright',
+    // Anchor to the start side so it never sits under the locate-me FAB
+    // (bottom-end) on the map-pin screen.
+    alignment: MapAttributionAlignment.bottomLeft,
   );
 
   /// Attribution label shown on the map.
@@ -70,7 +78,26 @@ class AddressPickerAttribution {
 }
 
 /// Alignment options for [AddressPickerAttribution].
+///
+/// These are **directional** (text-direction aware): [bottomLeft] anchors to the
+/// bottom-*start* edge and [bottomRight] to the bottom-*end* edge, so they flip
+/// correctly under RTL. The names are kept for API stability — they describe LTR
+/// layout, not absolute screen sides.
 enum MapAttributionAlignment { bottomLeft, bottomRight }
+
+/// Visual treatment of the app-bar back button on the picker screens.
+///
+/// All three keep a 48dp tap target and a 24dp icon that flips under RTL.
+enum PickerBackButtonStyle {
+  /// Bare icon button — no border, no fill (default).
+  plain,
+
+  /// A 40dp circle outlined with [FColors.border].
+  outlined,
+
+  /// A 40dp circle with a soft [FColors.secondary] fill and no border.
+  filled,
+}
 
 /// Configuration for the address picker.
 ///
@@ -83,15 +110,11 @@ class AddressPickerConfig {
     this.initialLocation,
     this.countryCodes,
     this.localeAwareSearch = true,
-    this.maxRecentAddresses = 5,
+    this.searchLanguage,
     this.showDetailScreen = true,
     this.detailFields,
-    this.searchHint,
     this.mapProvider = AddressPickerMapProvider.openStreetMap,
     this.mapZoom = 16.0,
-    this.detailSheetTitle = 'Add details',
-    this.detailSheetSubtitle,
-    this.saveButtonLabel = 'Save address',
     this.sheetBlurSigma = 18.0,
     this.sheetCornerRadius = 28.0,
     this.sheetAccentColor,
@@ -104,6 +127,28 @@ class AddressPickerConfig {
     this.attributionStyle = AddressPickerAttribution.osm,
     this.googleMapsApiKey,
     this.geocodingService,
+    this.osmUserAgentPackageName = 'com.kryonex.address_picker',
+    // Host-owned saved addresses + callbacks.
+    this.savedAddresses = const [],
+    this.onShareAddress,
+    this.onEditAddress,
+    this.onDeleteAddress,
+    this.onRequestFromFriend,
+    this.onPickContact,
+    // Localized copy (all user-visible strings live here).
+    this.strings = const AddressPickerStrings(),
+    // Non-string behaviour.
+    this.requestFromFriendIcon = FLucideIcons.messageCircle,
+    this.showPinTooltip = true,
+    this.labelOptions = const [
+      AddressLabelType.home,
+      AddressLabelType.work,
+      AddressLabelType.other,
+    ],
+    this.showAddressLabel = true,
+    this.showReceiverDetails = true,
+    this.dialCode = '+91',
+    this.backButtonStyle = PickerBackButtonStyle.plain,
   });
 
   /// Explicit ForUI theme. Takes highest priority.
@@ -117,7 +162,7 @@ class AddressPickerConfig {
   /// specific saved location, pass `initialLatLng` to `showAddressPicker`.
   final LatLng? initialLocation;
 
-  /// ISO 3166-1 alpha-2 country codes to filter Nominatim results.
+  /// ISO 3166-1 alpha-2 country codes to filter geocoding results.
   /// Example: `['us', 'ca']` for US and Canada only.
   /// When set, this takes priority over [localeAwareSearch].
   final List<String>? countryCodes;
@@ -131,8 +176,12 @@ class AddressPickerConfig {
   /// 3. [localeAwareSearch] `false` — global, no country filter.
   final bool localeAwareSearch;
 
-  /// Maximum number of recent addresses to display. Default: 5.
-  final int maxRecentAddresses;
+  /// Explicit language code (e.g. `'fr'`) for geocoding search/reverse requests.
+  ///
+  /// When `null` (default) and [localeAwareSearch] is `true`, the picker derives
+  /// the language from the ambient [Localizations] locale (falling back to the
+  /// platform locale). Set this to override that derivation.
+  final String? searchLanguage;
 
   /// Whether to show the address detail sheet (apt, floor, notes).
   /// Default: true.
@@ -145,9 +194,6 @@ class AddressPickerConfig {
   /// custom fields. Defaults to all three built-in fields.
   final List<AddressFieldSpec>? detailFields;
 
-  /// Placeholder text for the search bar.
-  final String? searchHint;
-
   /// Map SDK used by the confirmation screen.
   ///
   /// Defaults to [AddressPickerMapProvider.openStreetMap]. When set to
@@ -157,15 +203,6 @@ class AddressPickerConfig {
 
   /// Default zoom level when centering the map on an address.
   final double mapZoom;
-
-  /// Title shown at the top of the detail sheet. Default: 'Add details'.
-  final String detailSheetTitle;
-
-  /// Optional subtitle shown beneath [detailSheetTitle].
-  final String? detailSheetSubtitle;
-
-  /// Label for the sheet's primary save button. Default: 'Save address'.
-  final String saveButtonLabel;
 
   /// Gaussian blur sigma applied behind the frosted-glass sheet. Default: 18.
   final double sheetBlurSigma;
@@ -186,11 +223,12 @@ class AddressPickerConfig {
   final bool sheetEnableDrag;
 
   /// Controls tile dark-mode emulation. [MapDarkMode.auto] (default) follows
-  /// the ambient [ThemeData.brightness].
+  /// the resolved ForUI theme brightness ([FColors.brightness]), not the host's
+  /// ambient [ThemeData].
   final MapDarkMode mapDarkMode;
 
   /// Custom OpenStreetMap pin widget builder. When null, a default [MapPin] is
-  /// rendered using [ColorScheme.primary] as its color.
+  /// rendered using the resolved [FColors.primary] as its color.
   ///
   /// Google Maps uses its native default marker because its SDK markers are
   /// bitmap descriptors rather than Flutter widgets.
@@ -198,8 +236,8 @@ class AddressPickerConfig {
 
   /// Style applied to the Confirm Address button.
   ///
-  /// When null, a default style is derived from [sheetAccentColor] ??
-  /// [ColorScheme.primary].
+  /// When null, a default style is derived from [sheetAccentColor] ?? the
+  /// resolved [FColors.primary].
   final ButtonStyle? confirmButtonStyle;
 
   /// OpenStreetMap attribution widget configuration. Defaults to
@@ -226,6 +264,64 @@ class AddressPickerConfig {
   /// [createGeocodingService] will return it as-is and the picker will
   /// _not_ call [GeocodingService.dispose] on it.
   final GeocodingService? geocodingService;
+
+  /// OSM tile `userAgentPackageName`. Hosts **MUST** override this with their
+  /// own application identifier to comply with the OpenStreetMap tile usage
+  /// policy. Defaults to the package's own identifier.
+  final String osmUserAgentPackageName;
+
+  /// Host-owned saved addresses rendered on the home screen. The host owns
+  /// their lifecycle; the picker reports intent via the callbacks below.
+  final List<SavedAddress> savedAddresses;
+
+  /// Called when the user taps "share" on a saved address.
+  final void Function(SavedAddress)? onShareAddress;
+
+  /// Called when the user taps "edit" on a saved address.
+  final void Function(SavedAddress)? onEditAddress;
+
+  /// Called when the user taps "delete" on a saved address. Return `true` to
+  /// confirm removal (the host performs the actual deletion).
+  final Future<bool> Function(SavedAddress)? onDeleteAddress;
+
+  /// Called when the user taps "Request address from friend" (e.g. WhatsApp).
+  final VoidCallback? onRequestFromFriend;
+
+  /// Called to pick a contact for the receiver step. Returns the chosen
+  /// contact's name and phone, or `null` if cancelled.
+  final Future<({String name, String phone})?> Function()? onPickContact;
+
+  /// All user-visible copy. Pass a translated [AddressPickerStrings] to
+  /// localize the picker. Defaults to the English [AddressPickerStrings].
+  final AddressPickerStrings strings;
+
+  /// Icon for the "request address from friend" action. Defaults to
+  /// [FLucideIcons.messageCircle] for visual consistency with the ForUI set.
+  final IconData? requestFromFriendIcon;
+
+  /// Whether to show the pin tooltip above the map marker. Default: true.
+  final bool showPinTooltip;
+
+  /// Label-type options offered when saving a new address (e.g. Home / Work /
+  /// Other). Chip text comes from [AddressPickerStrings.labelName]; the icon
+  /// from a fixed type→icon mapping.
+  final List<AddressLabelType> labelOptions;
+
+  /// Whether to show the address-label section (Home / Work / Other chips) on
+  /// the detail screen. When `false`, the section is hidden and the saved
+  /// result's `label` / `labelType` come back `null`. Default: true.
+  final bool showAddressLabel;
+
+  /// Whether to show the receiver-details section. Default: true.
+  final bool showReceiverDetails;
+
+  /// Default international dialling code for the receiver phone field. This is a
+  /// behaviour default, not locale-derived.
+  final String dialCode;
+
+  /// Visual treatment of the app-bar back button. Default:
+  /// [PickerBackButtonStyle.plain].
+  final PickerBackButtonStyle backButtonStyle;
 
   /// Builds the [GeocodingService] the picker should use.
   ///

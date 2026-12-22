@@ -103,9 +103,11 @@ AddressSearchState useAddressSearch(
           predictions.value = [];
         }
         isLoading.value = false;
-      } catch (e, trace) {
+      } catch (e) {
         if (cancelled) return;
-        debugPrint('[AddressPicker] useAddressSearch error: $e\n$trace');
+        if (kDebugMode) {
+          debugPrint('[AddressPicker] useAddressSearch error: ${e.runtimeType}');
+        }
         error.value = 'Search failed. Please try again.';
         isLoading.value = false;
       }

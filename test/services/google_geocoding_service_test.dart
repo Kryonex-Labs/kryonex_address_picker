@@ -177,10 +177,19 @@ void main() {
       expect(uri.queryParameters['key'], 'test-key');
     });
 
-    test('returns null for non-OK API status', () async {
+    test('returns null for ZERO_RESULTS API status', () async {
       stubGet(httpResponse(googleEmptyBody()));
 
       expect(await service.reverse(0, 0), isNull);
+    });
+
+    test('throws on non-OK, non-ZERO_RESULTS status', () async {
+      stubGet(httpResponse(googleErrorBody('REQUEST_DENIED')));
+
+      await expectLater(
+        () => service.reverse(0, 0),
+        throwsA(isA<http.ClientException>()),
+      );
     });
 
     test('returns null when results list is empty', () async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:kryonex_address_picker/src/services/photon_service.dart';
@@ -145,6 +147,33 @@ void main() {
     test('returns null on malformed JSON', () async {
       stubGet(httpResponse(malformedBody));
       expect(await service.reverse(0, 0), isNull);
+    });
+  });
+
+  group('PhotonService request timeout', () {
+    // A client whose GET never completes, paired with a short timeout, lets the
+    // TimeoutException fire deterministically without a real network wait.
+    void stubHang() {
+      when(() => client.get(any(), headers: any(named: 'headers')))
+          .thenAnswer((_) => Completer<http.Response>().future);
+    }
+
+    test('search returns [] when the request times out', () async {
+      final timed = PhotonService(
+        client: client,
+        timeout: const Duration(milliseconds: 20),
+      );
+      stubHang();
+      expect(await timed.search('cafe'), isEmpty);
+    });
+
+    test('reverse returns null when the request times out', () async {
+      final timed = PhotonService(
+        client: client,
+        timeout: const Duration(milliseconds: 20),
+      );
+      stubHang();
+      expect(await timed.reverse(1.5, -2.5), isNull);
     });
   });
 }

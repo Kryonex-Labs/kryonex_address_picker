@@ -34,5 +34,5 @@ class PlacePrediction {
   int get hashCode => placeId.hashCode;
 
   @override
-  String toString() => 'PlacePrediction($fullText)';
+  String toString() => 'PlacePrediction(<redacted>)';
 }

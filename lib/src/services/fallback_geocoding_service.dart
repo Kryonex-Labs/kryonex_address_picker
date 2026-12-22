@@ -39,9 +39,9 @@ class FallbackGeocodingService implements GeocodingService {
         limit: limit,
       );
     } catch (e) {
-      debugPrint(
-        '[AddressPicker] Primary failed ($e), falling back for search("$query")',
-      );
+      if (kDebugMode) {
+        debugPrint('[AddressPicker] Primary search failed (${e.runtimeType}), falling back');
+      }
       return fallback.search(
         query,
         countryCodes: countryCodes,
@@ -56,9 +56,9 @@ class FallbackGeocodingService implements GeocodingService {
     try {
       return await primary.reverse(lat, lon);
     } catch (e) {
-      debugPrint(
-        '[AddressPicker] Primary failed ($e), falling back for reverse($lat, $lon)',
-      );
+      if (kDebugMode) {
+        debugPrint('[AddressPicker] Primary reverse failed (${e.runtimeType}), falling back');
+      }
       return fallback.reverse(lat, lon);
     }
   }
@@ -83,9 +83,11 @@ class FallbackGeocodingService implements GeocodingService {
     try {
       return await primary.autocomplete(input, lang: lang, limit: limit);
     } catch (e) {
-      debugPrint(
-        '[AddressPicker] Primary failed ($e), autocomplete has no fallback',
-      );
+      if (kDebugMode) {
+        debugPrint(
+          '[AddressPicker] Primary failed (${e.runtimeType}), autocomplete has no fallback',
+        );
+      }
       rethrow;
     }
   }
@@ -95,9 +97,11 @@ class FallbackGeocodingService implements GeocodingService {
     try {
       return await primary.placeDetails(placeId);
     } catch (e) {
-      debugPrint(
-        '[AddressPicker] Primary failed ($e), placeDetails has no fallback',
-      );
+      if (kDebugMode) {
+        debugPrint(
+          '[AddressPicker] Primary failed (${e.runtimeType}), placeDetails has no fallback',
+        );
+      }
       rethrow;
     }
   }

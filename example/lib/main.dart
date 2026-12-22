@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:kryonex_address_picker/kryonex_address_picker.dart';
 
-void main() {
-  runApp(const ExampleApp());
-}
+import 'sample_data.dart';
+
+void main() => runApp(const ExampleApp());
+
+/// Example host application id — used as the OSM tile `userAgentPackageName`
+/// (every host MUST set this to its own id, per OSM tile usage policy).
+const _osmUserAgent = 'com.kryonex.addresspicker.example';
 
 class ExampleApp extends StatefulWidget {
   const ExampleApp({super.key});
@@ -14,8 +18,6 @@ class ExampleApp extends StatefulWidget {
 
 class _ExampleAppState extends State<ExampleApp> {
   ThemeMode _themeMode = ThemeMode.system;
-
-  void _setThemeMode(ThemeMode mode) => setState(() => _themeMode = mode);
 
   @override
   Widget build(BuildContext context) {
@@ -28,57 +30,168 @@ class _ExampleAppState extends State<ExampleApp> {
         useMaterial3: true,
       ),
       themeMode: _themeMode,
-      home: HomePage(themeMode: _themeMode, onThemeModeChanged: _setThemeMode),
+      home: HomePage(onThemeModeChanged: (m) => setState(() => _themeMode = m)),
     );
   }
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({
-    super.key,
-    required this.themeMode,
-    required this.onThemeModeChanged,
-  });
+  const HomePage({super.key, required this.onThemeModeChanged});
 
-  final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
+/// How the picker resolves its theme in this demo.
+enum _ThemeSource {
+  /// Bridge the host's Material theme (default) — picker matches the app.
+  hostMaterial,
+
+  /// Pass an explicit custom ForUI theme (deep-purple).
+  customForUi,
+
+  /// Pass neither — the picker falls back to the ForUI neutral theme.
+  forUiDefault,
+}
+
 class _HomePageState extends State<HomePage> {
-  SelectedAddress? _selectedAddress;
+  /// Host-owned saved addresses. Mutated when the user deletes one from the
+  /// picker (see [_onDeleteAddress]).
+  late List<SavedAddress> _saved = sampleSavedAddresses();
 
-  final _apiKeyController = TextEditingController();
+  SelectedAddress? _result;
 
-  @override
-  void initState() {
-    super.initState();
+  /// Which theme the picker uses. Defaults to bridging the host Material theme.
+  _ThemeSource _themeSource = _ThemeSource.hostMaterial;
+
+  /// Toggle: pass a translated/custom [AddressPickerStrings].
+  bool _useCustomStrings = false;
+
+  /// Visual style of the app-bar back button.
+  PickerBackButtonStyle _backButtonStyle = PickerBackButtonStyle.plain;
+
+  /// Toggles for the optional details-screen sections.
+  bool _showAddressLabel = true;
+  bool _showReceiverDetails = true;
+
+  // ─── Theming ────────────────────────────────────────────────────────────────
+
+  /// A deliberately loud custom ForUI theme so the override is obvious.
+  FThemeData _customTheme() {
+    final base = FTheme.neutral.light.touch;
+    return FThemeData(
+      colors: base.colors.copyWith(
+        primary: Colors.deepPurple,
+        primaryForeground: Colors.white,
+      ),
+      touch: true,
+    );
   }
 
-  @override
-  void dispose() {
-    _apiKeyController.dispose();
-    super.dispose();
+  /// A custom copy deck (here just reworded English; swap for a translated
+  /// [AddressPickerStrings] in a real app — see README "Localization").
+  static const _customStrings = AddressPickerStrings(
+    homeTitle: 'Where should we deliver?',
+    searchHint: 'Search street, area, landmark…',
+    confirmLocation: 'Drop pin here',
+    saveAddress: 'Save this address',
+    requestFromFriend: 'Ask a friend for their address',
+  );
+
+  AddressPickerConfig _config() => AddressPickerConfig(
+    theme: _themeSource == _ThemeSource.customForUi ? _customTheme() : null,
+    // Bridge the host Material theme by default so the picker matches the app.
+    materialTheme: _themeSource == _ThemeSource.hostMaterial
+        ? Theme.of(context)
+        : null,
+    strings: _useCustomStrings ? _customStrings : const AddressPickerStrings(),
+    backButtonStyle: _backButtonStyle,
+    showAddressLabel: _showAddressLabel,
+    showReceiverDetails: _showReceiverDetails,
+    osmUserAgentPackageName: _osmUserAgent,
+    countryCodes: const ['in'],
+    savedAddresses: _saved,
+    onShareAddress: _onShareAddress,
+    onEditAddress: _onEditAddress,
+    onDeleteAddress: _onDeleteAddress,
+    onRequestFromFriend: _onRequestFromFriend,
+    onPickContact: _onPickContact,
+    detailFields: const [
+      AddressFieldSpec.houseAndFloor,
+      AddressFieldSpec.buildingAndBlock,
+      AddressFieldSpec.landmarkAndArea,
+      AddressFieldSpec.deliveryNotes,
+    ],
+  );
+
+  // ─── Callbacks (host-owned) ───────────────────────────────────────────────
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // ─── Demo knobs ───────────────────────────────────────────────────────────
+  void _onShareAddress(SavedAddress a) =>
+      _snack('Share "${a.label}" (host-owned)');
 
-  /// Which dark-mode strategy to use for map tiles.
-  MapDarkMode _mapDarkMode = MapDarkMode.auto;
+  void _onEditAddress(SavedAddress a) =>
+      _snack('Edit "${a.label}" (host-owned)');
 
-  /// Whether to replace the built-in pin with a custom widget.
-  bool _useCustomPin = false;
+  void _onRequestFromFriend() =>
+      _snack('Open WhatsApp to request an address (host-owned)');
 
-  /// Whether to apply a custom confirm-button style.
-  bool _useCustomButtonStyle = false;
+  /// Returns a fake contact. A real host would open the OS contact picker.
+  Future<({String name, String phone})?> _onPickContact() async =>
+      (name: 'Riya Kapoor', phone: '9123456789');
 
-  /// Whether to show OSM attribution (null = suppress, non-null = show).
-  bool _showAttribution = true;
+  /// Confirms, then removes from the host's own list and returns `true` so the
+  /// picker drops the row.
+  Future<bool> _onDeleteAddress(SavedAddress a) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete address?'),
+        content: Text('Remove "${a.label}" from your saved addresses?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      setState(() => _saved = _saved.where((s) => s.id != a.id).toList());
+      return true;
+    }
+    return false;
+  }
 
-  /// Whether to use a custom attribution label.
-  bool _useCustomAttribution = false;
+  // ─── Launchers ────────────────────────────────────────────────────────────
+
+  Future<void> _openPicker() async {
+    final result = await showAddressPicker(context, config: _config());
+    if (result != null) setState(() => _result = result);
+  }
+
+  /// Opens directly on the map-pin screen at a coordinate (edit-address flow).
+  Future<void> _openAtLocation() async {
+    final result = await showAddressPicker(
+      context,
+      config: _config(),
+      initialLatLng: const LatLng(19.0896, 72.8262),
+    );
+    if (result != null) setState(() => _result = result);
+  }
+
+  // ─── UI ─────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -86,11 +199,9 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Address Picker Example'),
         actions: [
-          // Quick toggle between light / dark / system so testers can
-          // exercise mapDarkMode: auto without editing code.
           PopupMenuButton<ThemeMode>(
             icon: const Icon(Icons.brightness_6),
-            tooltip: 'Theme mode',
+            tooltip: 'App theme mode',
             onSelected: widget.onThemeModeChanged,
             itemBuilder: (_) => const [
               PopupMenuItem(value: ThemeMode.system, child: Text('System')),
@@ -101,245 +212,163 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: ListView(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ── Config knobs ──────────────────────────────────────────────
-              _SectionHeader('Geocoding'),
-              TextField(
-                controller: _apiKeyController,
-                decoration: const InputDecoration(
-                  labelText: 'Google Maps API Key',
-                  hintText: 'Leave empty to use Photon (free)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.key),
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              if (_apiKeyController.text.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Google Geocoding → Photon fallback',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(left: 16, bottom: 4),
+              child: Text('Picker theme source'),
+            ),
+            RadioGroup<_ThemeSource>(
+              groupValue: _themeSource,
+              onChanged: (v) => setState(() => _themeSource = v!),
+              child: const Column(
+                children: [
+                  RadioListTile<_ThemeSource>(
+                    title: Text('Host Material theme (bridged)'),
+                    subtitle: Text('Pass materialTheme: Theme.of(context)'),
+                    value: _ThemeSource.hostMaterial,
                   ),
-                ),
-              const SizedBox(height: 16),
-              _SectionHeader('Map dark mode'),
-              SegmentedButton<MapDarkMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: MapDarkMode.auto,
-                    label: Text('Auto'),
-                    icon: Icon(Icons.brightness_auto),
+                  RadioListTile<_ThemeSource>(
+                    title: Text('Custom ForUI theme'),
+                    subtitle: Text('Pass config.theme (deep-purple)'),
+                    value: _ThemeSource.customForUi,
                   ),
-                  ButtonSegment(
-                    value: MapDarkMode.light,
-                    label: Text('Light'),
-                    icon: Icon(Icons.light_mode),
-                  ),
-                  ButtonSegment(
-                    value: MapDarkMode.dark,
-                    label: Text('Dark'),
-                    icon: Icon(Icons.dark_mode),
+                  RadioListTile<_ThemeSource>(
+                    title: Text('ForUI default (no host theme)'),
+                    subtitle: Text('Pass neither — ForUI neutral fallback'),
+                    value: _ThemeSource.forUiDefault,
                   ),
                 ],
-                selected: {_mapDarkMode},
-                onSelectionChanged: (s) =>
-                    setState(() => _mapDarkMode = s.first),
               ),
-              const SizedBox(height: 16),
-              _SectionHeader('Pin & button'),
-              SwitchListTile(
-                title: const Text('Custom pin builder'),
-                subtitle: const Text(
-                  'Replaces the default MapPin with a coloured star icon',
-                ),
-                value: _useCustomPin,
-                onChanged: (v) => setState(() => _useCustomPin = v),
-              ),
-              SwitchListTile(
-                title: const Text('Custom confirmButtonStyle'),
-                subtitle: const Text(
-                  'Overrides the Confirm Address button with a teal style',
-                ),
-                value: _useCustomButtonStyle,
-                onChanged: (v) => setState(() => _useCustomButtonStyle = v),
-              ),
-              const SizedBox(height: 16),
-              _SectionHeader('Attribution'),
-              SwitchListTile(
-                title: const Text('Show attribution'),
-                subtitle: const Text(
-                  'Disable to suppress the OSM attribution widget '
-                  '(not recommended — violates OSM tile policy)',
-                ),
-                value: _showAttribution,
-                onChanged: (v) => setState(() => _showAttribution = v),
-              ),
-              if (_showAttribution)
-                SwitchListTile(
-                  title: const Text('Custom attribution label'),
-                  subtitle: const Text(
-                    'Uses a custom text and left-side alignment instead of '
-                    'the default OSM text',
+            ),
+            SwitchListTile(
+              title: const Text('Custom strings'),
+              subtitle: const Text('Pass a reworded AddressPickerStrings'),
+              value: _useCustomStrings,
+              onChanged: (v) => setState(() => _useCustomStrings = v),
+            ),
+            SwitchListTile(
+              title: const Text('Address label'),
+              subtitle: const Text('showAddressLabel: Home / Work / Other'),
+              value: _showAddressLabel,
+              onChanged: (v) => setState(() => _showAddressLabel = v),
+            ),
+            SwitchListTile(
+              title: const Text('Receiver details'),
+              subtitle: const Text('showReceiverDetails: name + phone'),
+              value: _showReceiverDetails,
+              onChanged: (v) => setState(() => _showReceiverDetails = v),
+            ),
+            const SizedBox(height: 8),
+            const Padding(
+              padding: EdgeInsets.only(left: 16, bottom: 4),
+              child: Text('Back button style'),
+            ),
+            RadioGroup<PickerBackButtonStyle>(
+              groupValue: _backButtonStyle,
+              onChanged: (v) => setState(() => _backButtonStyle = v!),
+              child: const Column(
+                children: [
+                  RadioListTile<PickerBackButtonStyle>(
+                    title: Text('Plain'),
+                    subtitle: Text('Bare icon, no border/fill'),
+                    value: PickerBackButtonStyle.plain,
                   ),
-                  value: _useCustomAttribution,
-                  onChanged: (v) => setState(() => _useCustomAttribution = v),
-                ),
-
-              const SizedBox(height: 24),
-
-              // ── Launch button ────────────────────────────────────────────
-              FilledButton.icon(
-                onPressed: _openPicker,
-                icon: const Icon(Icons.location_on),
-                label: const Text('Pick an Address'),
-              ),
-
-              const SizedBox(height: 24),
-
-              // ── Result card ──────────────────────────────────────────────
-              if (_selectedAddress != null) ...[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Selected Address',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        _row('Display', _selectedAddress!.address.displayName),
-                        _row('Street', _selectedAddress!.address.street),
-                        _row('House #', _selectedAddress!.address.houseNumber),
-                        _row('City', _selectedAddress!.address.city),
-                        _row('State', _selectedAddress!.address.state),
-                        _row('Postal', _selectedAddress!.address.postalCode),
-                        _row('Country', _selectedAddress!.address.country),
-                        _row('Code', _selectedAddress!.address.countryCode),
-                        _row(
-                          'Lat',
-                          '${_selectedAddress!.address.latLng.latitude}',
-                        ),
-                        _row(
-                          'Lng',
-                          '${_selectedAddress!.address.latLng.longitude}',
-                        ),
-                        if (_selectedAddress!.details != null) ...[
-                          const Divider(),
-                          _row('Apt', _selectedAddress!.details!.apt),
-                          _row('Floor', _selectedAddress!.details!.floor),
-                          _row('Gate', _selectedAddress!.details!['gate']),
-                          _row(
-                            'Notes',
-                            _selectedAddress!.details!.deliveryNotes,
-                          ),
-                        ],
-                      ],
-                    ),
+                  RadioListTile<PickerBackButtonStyle>(
+                    title: Text('Outlined'),
+                    subtitle: Text('40dp circle with border'),
+                    value: PickerBackButtonStyle.outlined,
                   ),
-                ),
-              ],
+                  RadioListTile<PickerBackButtonStyle>(
+                    title: Text('Filled'),
+                    subtitle: Text('40dp soft-filled circle'),
+                    value: PickerBackButtonStyle.filled,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${_saved.length} saved address(es) — delete one in the picker '
+              'to see the host list shrink.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _openPicker,
+              icon: const Icon(Icons.location_on),
+              label: const Text('Pick an Address'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _openAtLocation,
+              icon: const Icon(Icons.edit_location_alt_outlined),
+              label: const Text('Open at a location (map-pin root)'),
+            ),
+            const SizedBox(height: 24),
+            if (_result != null) _ResultCard(result: _result!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ResultCard extends StatelessWidget {
+  const _ResultCard({required this.result});
+
+  final SelectedAddress result;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = result.address;
+    final r = result.receiver;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Selected Address',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            _kv(
+              'From saved?',
+              result.isSaved ? 'yes (${result.savedAddressId})' : 'no',
+            ),
+            _kv('Label', result.label),
+            _kv('Label type', result.labelType?.name),
+            _kv('Display', a.displayName),
+            _kv('City', a.city),
+            _kv('Lat/Lng', '${a.latLng.latitude}, ${a.latLng.longitude}'),
+            if (result.details != null) ...[
+              const Divider(),
+              for (final e in result.details!.values.entries)
+                _kv(e.key, e.value),
             ],
-          ),
+            if (r != null) ...[
+              const Divider(),
+              _kv('Receiver', r.name),
+              _kv('Phone', '${r.dialCode} ${r.phone}'),
+            ],
+          ],
         ),
       ),
     );
   }
 
-  Future<void> _openPicker() async {
-    // Resolve the effective attribution based on the demo knobs.
-    final AddressPickerAttribution? attribution = !_showAttribution
-        ? null
-        : _useCustomAttribution
-        ? const AddressPickerAttribution(
-            text: 'Tiles by Example Corp',
-            alignment: MapAttributionAlignment.bottomLeft,
-          )
-        : AddressPickerAttribution.osm;
-
-    final result = await showAddressPicker(
-      context,
-      config: AddressPickerConfig(
-        googleMapsApiKey: _apiKeyController.text.isNotEmpty
-            ? _apiKeyController.text
-            : null,
-        searchHint: 'Where to?',
-        maxRecentAddresses: 5,
-        showDetailScreen: true,
-        countryCodes: const ['IN', 'US'],
-        detailSheetSubtitle: 'Help your courier find the door',
-        // ── New theming fields ────────────────────────────────────────────
-        mapDarkMode: _mapDarkMode,
-        pinBuilder: _useCustomPin
-            ? (context) => Icon(
-                Icons.star,
-                size: 40,
-                color: Theme.of(context).colorScheme.tertiary,
-              )
-            : null,
-        confirmButtonStyle: _useCustomButtonStyle
-            ? FilledButton.styleFrom(
-                backgroundColor: Colors.teal,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(52),
-                shape: const StadiumBorder(),
-              )
-            : null,
-        attributionStyle: attribution,
-        // ── Other existing fields ─────────────────────────────────────────
-        detailFields: const [
-          AddressFieldSpec.apt,
-          AddressFieldSpec.floor,
-          AddressFieldSpec(
-            key: 'gate',
-            label: 'Gate code',
-            hint: 'e.g. 1234',
-            icon: Icons.pin_outlined,
-            keyboardType: TextInputType.number,
-            quickFills: ['1234', '0000', 'Call me'],
-          ),
-          // Pre-filled from the confirmed address. Users can still edit.
-          AddressFieldSpec(
-            key: 'street',
-            label: 'Street',
-            hint: 'e.g. Main Street',
-            icon: Icons.signpost_outlined,
-            prefillFrom: AddressAttribute.street,
-          ),
-          AddressFieldSpec(
-            key: 'city',
-            label: 'City',
-            icon: Icons.location_city_outlined,
-            prefillFrom: AddressAttribute.city,
-          ),
-          AddressFieldSpec.postalCode,
-          AddressFieldSpec.deliveryNotes,
-        ],
-      ),
-    );
-
-    if (result != null) {
-      setState(() => _selectedAddress = result);
-    }
-  }
-
-  Widget _row(String label, String? value) {
-    if (value == null) return const SizedBox.shrink();
+  Widget _kv(String label, String? value) {
+    if (value == null || value.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 80,
+            width: 96,
             child: Text(
               label,
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -348,19 +377,6 @@ class _HomePageState extends State<HomePage> {
           Expanded(child: Text(value)),
         ],
       ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(text, style: Theme.of(context).textTheme.labelLarge),
     );
   }
 }

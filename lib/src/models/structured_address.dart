@@ -2,8 +2,9 @@ import 'package:latlong2/latlong.dart';
 
 /// A fully parsed address with geographic coordinates.
 ///
-/// Fields are parsed from Nominatim's `address` object. Any field that
-/// could not be resolved from the raw response will be `null`.
+/// Fields are parsed from the geocoder's address components (Photon by
+/// default, or Google). Any field that could not be resolved from the raw
+/// response will be `null`.
 class StructuredAddress {
   const StructuredAddress({
     required this.displayName,
@@ -17,7 +18,7 @@ class StructuredAddress {
     this.countryCode,
   });
 
-  /// The full, human-readable address string from Nominatim.
+  /// The full, human-readable address string from the geocoder.
   final String displayName;
 
   /// Geographic coordinates of the address.
@@ -129,8 +130,8 @@ class StructuredAddress {
           latLng == other.latLng;
 
   @override
-  int get hashCode => displayName.hashCode ^ latLng.hashCode;
+  int get hashCode => Object.hash(displayName, latLng);
 
   @override
-  String toString() => 'StructuredAddress($displayName)';
+  String toString() => 'StructuredAddress(<redacted>)';
 }

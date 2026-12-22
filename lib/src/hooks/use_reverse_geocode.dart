@@ -63,9 +63,11 @@ ReverseGeocodeState useReverseGeocode(
         if (result == null) {
           error.value = 'Could not resolve address at this location.';
         }
-      } catch (e, trace) {
+      } catch (e) {
         if (cancelled) return;
-        debugPrint('[AddressPicker] useReverseGeocode error: $e\n$trace');
+        if (kDebugMode) {
+          debugPrint('[AddressPicker] useReverseGeocode error: ${e.runtimeType}');
+        }
         error.value = 'Reverse geocoding failed.';
         isLoading.value = false;
       }

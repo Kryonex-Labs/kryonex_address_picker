@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../models/geocoding_result.dart';
@@ -28,6 +29,8 @@ class GoogleGeocodingService implements GeocodingService {
 
   static const _baseUrl = 'https://maps.googleapis.com/maps/api/geocode/json';
 
+  static const _timeout = Duration(seconds: 10);
+
   @override
   Future<List<GeocodingResult>> search(
     String query, {
@@ -35,7 +38,6 @@ class GoogleGeocodingService implements GeocodingService {
     String? lang,
     int limit = 5,
   }) async {
-    debugPrint('[AddressPicker] GoogleGeocoding.search: "$query"');
     if (query.trim().isEmpty) return [];
 
     try {
@@ -54,14 +56,11 @@ class GoogleGeocodingService implements GeocodingService {
 
       final uri = Uri.parse(_baseUrl).replace(queryParameters: params);
 
-      final response = await _client.get(uri);
-      debugPrint(
-        '[AddressPicker] GoogleGeocoding.search.result: ${response.body}',
-      );
+      final response = await _get(uri);
       if (response.statusCode != 200) {
         throw http.ClientException(
           'Google Geocoding API returned ${response.statusCode}',
-          uri,
+          _sanitize(uri),
         );
       }
 
@@ -69,7 +68,10 @@ class GoogleGeocodingService implements GeocodingService {
       final status = data['status'] as String?;
 
       if (status != 'OK' && status != 'ZERO_RESULTS') {
-        throw http.ClientException('Google Geocoding API error: $status', uri);
+        throw http.ClientException(
+          'Google Geocoding API error: $status',
+          _sanitize(uri),
+        );
       }
 
       final results = (data['results'] as List<dynamic>?) ?? <dynamic>[];
@@ -80,33 +82,39 @@ class GoogleGeocodingService implements GeocodingService {
             (e) => GeocodingResult.fromGoogleResult(e as Map<String, dynamic>),
           )
           .toList();
-    } catch (e, trace) {
-      debugPrint('[AddressPicker] GoogleGeocoding.search error: $e\n$trace');
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[AddressPicker] GoogleGeocoding.search error: ${e.runtimeType}');
+      }
       rethrow;
     }
   }
 
   @override
   Future<StructuredAddress?> reverse(double lat, double lon) async {
-    debugPrint('[AddressPicker] GoogleGeocoding.reverse: ($lat, $lon)');
-
     try {
       final params = <String, String>{'latlng': '$lat,$lon', 'key': apiKey};
 
       final uri = Uri.parse(_baseUrl).replace(queryParameters: params);
 
-      final response = await _client.get(uri);
+      final response = await _get(uri);
       if (response.statusCode != 200) {
         throw http.ClientException(
           'Google Geocoding API returned ${response.statusCode}',
-          uri,
+          _sanitize(uri),
         );
       }
 
       final data = json.decode(response.body) as Map<String, dynamic>;
       final status = data['status'] as String?;
 
-      if (status != 'OK') return null;
+      if (status == 'ZERO_RESULTS') return null;
+      if (status != 'OK') {
+        throw http.ClientException(
+          'Google Geocoding API error: $status',
+          _sanitize(uri),
+        );
+      }
 
       final results = (data['results'] as List<dynamic>?) ?? <dynamic>[];
       if (results.isEmpty) return null;
@@ -114,10 +122,37 @@ class GoogleGeocodingService implements GeocodingService {
       return GeocodingResult.fromGoogleResult(
         results.first as Map<String, dynamic>,
       ).toStructuredAddress();
-    } catch (e, trace) {
-      debugPrint('[AddressPicker] GoogleGeocoding.reverse error: $e\n$trace');
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[AddressPicker] GoogleGeocoding.reverse error: ${e.runtimeType}');
+      }
       rethrow;
     }
+  }
+
+  /// Performs a GET, applying the request [_timeout] and sanitising the URI of
+  /// any transport-level [http.ClientException] so the API key and query text
+  /// never leak via `toString`.
+  Future<http.Response> _get(Uri uri) async {
+    try {
+      return await _client.get(uri).timeout(_timeout);
+    } on http.ClientException catch (e) {
+      throw http.ClientException(e.message, _sanitize(e.uri ?? uri));
+    }
+  }
+
+  /// Returns [uri] with the sensitive query parameters (`key`, `address`,
+  /// `latlng`) stripped.
+  static Uri _sanitize(Uri uri) {
+    const sensitive = {'key', 'address', 'latlng'};
+    if (!uri.queryParameters.keys.any(sensitive.contains)) return uri;
+    final params = Map<String, String>.from(uri.queryParameters)
+      ..removeWhere((k, _) => sensitive.contains(k));
+    // `replace(queryParameters: null)` keeps the existing query, so clear it
+    // explicitly when nothing survives the strip.
+    return params.isEmpty
+        ? uri.replace(query: '')
+        : uri.replace(queryParameters: params);
   }
 
   @override
