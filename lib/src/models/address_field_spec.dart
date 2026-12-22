@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/material.dart' show Icons, TextInputAction;
 
 import 'address_attribute.dart';
+import 'address_picker_strings.dart';
 
 /// Describes a single editable field on the address detail sheet.
 ///
@@ -32,7 +33,7 @@ import 'address_attribute.dart';
 class AddressFieldSpec {
   const AddressFieldSpec({
     required this.key,
-    required this.label,
+    this.label,
     this.hint,
     this.icon,
     this.required = false,
@@ -50,7 +51,11 @@ class AddressFieldSpec {
   final String key;
 
   /// Human-readable label shown above the input.
-  final String label;
+  ///
+  /// When `null`, the label is resolved at render time from
+  /// [AddressPickerStrings] via [resolvedLabel], keyed by [key]. This lets a
+  /// host localize the built-in default fields without rebuilding the spec list.
+  final String? label;
 
   /// Placeholder text shown when the field is empty.
   final String? hint;
@@ -123,16 +128,68 @@ class AddressFieldSpec {
     prefillFrom: AddressAttribute.postalCode,
   );
 
+  /// House number & floor. Required by default.
+  ///
+  /// Label resolves from [AddressPickerStrings.houseFloorLabel] (null [label]).
+  static const AddressFieldSpec houseAndFloor = AddressFieldSpec(
+    key: 'houseFloor',
+    icon: Icons.home_outlined,
+    required: true,
+  );
+
+  /// Building & block number. Optional.
+  ///
+  /// Label resolves from [AddressPickerStrings.buildingBlockLabel].
+  static const AddressFieldSpec buildingAndBlock = AddressFieldSpec(
+    key: 'buildingBlock',
+    icon: Icons.apartment_outlined,
+  );
+
+  /// Landmark & area name. Optional.
+  ///
+  /// Label resolves from [AddressPickerStrings.landmarkAreaLabel].
+  static const AddressFieldSpec landmarkAndArea = AddressFieldSpec(
+    key: 'landmarkArea',
+    icon: Icons.place_outlined,
+  );
+
   /// The default set of fields, used when no custom list is configured.
-  static const List<AddressFieldSpec> defaults = [apt, floor, deliveryNotes];
+  static const List<AddressFieldSpec> defaults = [
+    houseAndFloor,
+    buildingAndBlock,
+    landmarkAndArea,
+  ];
+
+  /// Resolves the display label: the explicit [label], or the localized default
+  /// for [key] from [strings] when [label] is `null`.
+  String resolvedLabel(AddressPickerStrings strings) =>
+      label ?? strings.fieldLabel(key);
+
+  /// Resolves the hint: the explicit [hint], or the localized default for [key]
+  /// from [strings] when [hint] is `null`.
+  String? resolvedHint(AddressPickerStrings strings) =>
+      hint ?? strings.fieldHint(key);
 
   /// Validates [value] against [required] and [validator].
   ///
   /// Returns the first error message, or `null` when the value is acceptable.
-  String? validate(String? value) {
+  /// [label] overrides the display name in the required-error message (pass the
+  /// resolved, localized label from the caller); falls back to [this.label] or
+  /// [key].
+  ///
+  /// [requiredMessage] builds the localized "is required" message from the
+  /// resolved label (pass [AddressPickerStrings.fieldRequired]). When omitted,
+  /// a plain English `<label> is required` is used.
+  String? validate(
+    String? value, {
+    String? label,
+    String Function(String label)? requiredMessage,
+  }) {
+    final effectiveLabel = label ?? this.label ?? key;
     final trimmed = value?.trim() ?? '';
     if (required && trimmed.isEmpty) {
-      return '$label is required';
+      return requiredMessage?.call(effectiveLabel) ??
+          '$effectiveLabel is required';
     }
     return validator?.call(value);
   }

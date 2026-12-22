@@ -1,0 +1,252 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:kryonex_address_picker/kryonex_address_picker.dart';
+import 'package:kryonex_address_picker/src/screens/address_detail_screen.dart';
+
+import '../_support/fixtures.dart';
+import '../_support/map_http_overrides.dart';
+
+Future<void> advance(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.pump(const Duration(milliseconds: 75));
+  }
+}
+
+Future<DetailsResult?> pumpDetails(
+  WidgetTester tester, {
+  AddressPickerConfig config = const AddressPickerConfig(),
+  VoidCallback? onChange,
+  void Function(DetailsResult)? onSave,
+}) async {
+  DetailsResult? captured;
+  // Tall surface so the whole page (incl. label + receiver sections) lays out
+  // and the lazy ListView builds every row for finders/taps.
+  await tester.binding.setSurfaceSize(const Size(900, 2200));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: DetailsScreen(
+        config: config,
+        address: buildAddress(),
+        onChange: onChange ?? () {},
+        onSave: (r) {
+          captured = r;
+          onSave?.call(r);
+        },
+      ),
+    ),
+  );
+  await advance(tester);
+  return captured;
+}
+
+FilledButton saveButton(WidgetTester tester) =>
+    tester.widget<FilledButton>(find.byType(FilledButton));
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  installMapHttpOverrides();
+
+  group('DetailsScreen', () {
+    testWidgets('save disabled until required fields filled', (tester) async {
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+      );
+
+      expect(saveButton(tester).onPressed, isNull);
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+
+      expect(saveButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('selected label chip is returned in the result', (
+      tester,
+    ) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+
+      await tester.tap(find.text('Work'));
+      await advance(tester);
+
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result, isNotNull);
+      expect(result!.labelType, AddressLabelType.work);
+      expect(result!.label, 'Work');
+    });
+
+    testWidgets('receiver section hidden when showReceiverDetails false', (
+      tester,
+    ) async {
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(showReceiverDetails: false),
+      );
+
+      expect(find.text('Add receiver details'), findsNothing);
+      expect(find.text("Receiver's Name"), findsNothing);
+    });
+
+    testWidgets(
+      'label section hidden when showAddressLabel false; labelType null on save',
+      (tester) async {
+        DetailsResult? result;
+        await pumpDetails(
+          tester,
+          config: const AddressPickerConfig(
+            showAddressLabel: false,
+            detailFields: [AddressFieldSpec.houseAndFloor],
+          ),
+          onSave: (r) => result = r,
+        );
+
+        expect(find.text('Add address label'), findsNothing);
+        expect(find.text('Work'), findsNothing);
+
+        await tester.enterText(find.byType(EditableText).first, '12A');
+        await advance(tester);
+        await tester.tap(find.text('Save address'));
+        await advance(tester);
+
+        expect(result, isNotNull);
+        expect(result!.labelType, isNull);
+        expect(result!.label, isNull);
+      },
+    );
+
+    testWidgets('both label and receiver hidden still allows save', (
+      tester,
+    ) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          showAddressLabel: false,
+          showReceiverDetails: false,
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      expect(find.text('Add address label'), findsNothing);
+      expect(find.text('Add receiver details'), findsNothing);
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+      expect(saveButton(tester).onPressed, isNotNull);
+
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result, isNotNull);
+      expect(result!.labelType, isNull);
+      expect(result!.receiver, isNull);
+    });
+
+    testWidgets('contacts icon hidden when onPickContact is null', (
+      tester,
+    ) async {
+      await pumpDetails(tester);
+      expect(find.byIcon(FLucideIcons.contact), findsNothing);
+    });
+
+    testWidgets('contacts icon fills name and phone when picked', (
+      tester,
+    ) async {
+      await pumpDetails(
+        tester,
+        config: AddressPickerConfig(
+          onPickContact: () async => (name: 'Jane Doe', phone: '9876543210'),
+        ),
+      );
+
+      expect(find.byIcon(FLucideIcons.contact), findsOneWidget);
+
+      await tester.tap(find.byIcon(FLucideIcons.contact));
+      await advance(tester);
+
+      expect(find.text('Jane Doe'), findsOneWidget);
+      expect(find.text('9876543210'), findsOneWidget);
+    });
+
+    testWidgets('dial code prefix is shown on the phone field', (tester) async {
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(dialCode: '+44'),
+      );
+      expect(find.text('+44'), findsOneWidget);
+    });
+
+    testWidgets('receiver details are returned on save', (tester) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      // House field (required) then receiver name + phone.
+      await tester.enterText(find.byType(EditableText).at(0), '12A');
+      await tester.enterText(find.byType(EditableText).at(1), 'Sam');
+      await tester.enterText(find.byType(EditableText).at(2), '5551234');
+      await advance(tester);
+
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result!.receiver?.name, 'Sam');
+      expect(result!.receiver?.phone, '5551234');
+      expect(result!.receiver?.dialCode, '+91');
+    });
+
+    testWidgets('Change invokes onChange', (tester) async {
+      var changed = false;
+      await pumpDetails(tester, onChange: () => changed = true);
+
+      await tester.tap(find.text('Change'));
+      await advance(tester);
+
+      expect(changed, isTrue);
+    });
+
+    testWidgets('localized required message shown when cleared', (
+      tester,
+    ) async {
+      await pumpDetails(
+        tester,
+        config: AddressPickerConfig(
+          detailFields: const [AddressFieldSpec.houseAndFloor],
+          strings: AddressPickerStrings(
+            fieldRequired: (label) => 'MUST FILL $label',
+          ),
+        ),
+      );
+
+      // Type then clear the required field → touched + empty → error shows.
+      await tester.enterText(find.byType(EditableText).first, 'x');
+      await advance(tester);
+      await tester.enterText(find.byType(EditableText).first, '');
+      await advance(tester);
+
+      expect(find.text('MUST FILL House No. & Floor'), findsOneWidget);
+    });
+  });
+}

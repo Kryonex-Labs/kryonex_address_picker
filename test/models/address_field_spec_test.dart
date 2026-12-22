@@ -120,12 +120,45 @@ void main() {
       );
     });
 
-    test('defaults list contains apt, floor, deliveryNotes', () {
-      expect(AddressFieldSpec.defaults, [
-        AddressFieldSpec.apt,
-        AddressFieldSpec.floor,
-        AddressFieldSpec.deliveryNotes,
-      ]);
+    test(
+      'defaults list is houseAndFloor, buildingAndBlock, landmarkAndArea',
+      () {
+        expect(AddressFieldSpec.defaults, [
+          AddressFieldSpec.houseAndFloor,
+          AddressFieldSpec.buildingAndBlock,
+          AddressFieldSpec.landmarkAndArea,
+        ]);
+      },
+    );
+
+    test('houseAndFloor is required, others are optional', () {
+      expect(AddressFieldSpec.houseAndFloor.key, 'houseFloor');
+      // Default specs carry no explicit label; it resolves from strings.
+      expect(AddressFieldSpec.houseAndFloor.label, isNull);
+      expect(AddressFieldSpec.houseAndFloor.required, isTrue);
+      expect(AddressFieldSpec.buildingAndBlock.required, isFalse);
+      expect(AddressFieldSpec.landmarkAndArea.required, isFalse);
+    });
+
+    test('default spec labels resolve from AddressPickerStrings', () {
+      const strings = AddressPickerStrings();
+      expect(
+        AddressFieldSpec.houseAndFloor.resolvedLabel(strings),
+        'House No. & Floor',
+      );
+      expect(
+        AddressFieldSpec.buildingAndBlock.resolvedLabel(strings),
+        'Building & Block No. (Optional)',
+      );
+      expect(
+        AddressFieldSpec.landmarkAndArea.resolvedLabel(strings),
+        'Landmark & Area Name (Optional)',
+      );
+    });
+
+    test('explicit label wins over strings in resolvedLabel', () {
+      const spec = AddressFieldSpec(key: 'houseFloor', label: 'Custom');
+      expect(spec.resolvedLabel(const AddressPickerStrings()), 'Custom');
     });
   });
 }

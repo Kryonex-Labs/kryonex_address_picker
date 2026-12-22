@@ -9,25 +9,13 @@ void main() {
     testWidgets('renders the location_pin icon at the default size', (
       tester,
     ) async {
-      await tester.pumpWidget(wrapForTest(const MapPin()));
-
-      final icon = tester.widget<Icon>(find.byIcon(Icons.location_pin));
-      expect(icon.size, 40.0);
-    });
-
-    testWidgets('default color resolves from colorScheme.primary', (
-      tester,
-    ) async {
-      final theme = ThemeData(colorSchemeSeed: Colors.blue);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          home: const Scaffold(body: MapPin()),
-        ),
+        wrapForTest(const MapPin(color: Color(0xFF123456))),
       );
 
       final icon = tester.widget<Icon>(find.byIcon(Icons.location_pin));
-      expect(icon.color, theme.colorScheme.primary);
+      expect(icon.size, 40.0);
+      expect(icon.color, const Color(0xFF123456));
     });
 
     testWidgets('honors explicit size and color', (tester) async {

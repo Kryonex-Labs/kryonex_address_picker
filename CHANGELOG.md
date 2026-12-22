@@ -1,5 +1,94 @@
 # Changelog
 
+## 0.2.0
+
+Breaking redesign of the entire flow: `Home → Map pin → Details`, with
+host-owned saved addresses, receiver details, and a single `AddressPickerStrings`
+for all copy.
+
+### Breaking
+
+- **New three-screen flow** — `HomeScreen` (search + saved addresses),
+  `MapPinScreen` (pan a fixed centre pin), and a full-screen `DetailsScreen`.
+  The standalone search screen and the modal detail sheet are removed
+  (`SearchScreen`, `MapConfirmScreen`).
+- **Recent addresses removed** — `maxRecentAddresses`, `RecentAddressesService`,
+  its hook and widgets, and all local persistence of picks. Host-owned
+  `savedAddresses` replace them.
+- **Copy moved to `AddressPickerStrings`** — loose config strings
+  (`searchHint`, `detailSheetTitle`, `detailSheetSubtitle`, `saveButtonLabel`)
+  are now fields on `strings`.
+- **`AddressFieldSpec.label` is now nullable** (resolved from
+  `AddressPickerStrings` by `key` when null); the default field set changed to
+  `houseAndFloor`, `buildingAndBlock`, `landmarkAndArea`.
+- **`labelOptions`** is now `List<AddressLabelType>` (enum) instead of strings.
+- **`GooglePlacesService.reverse`** throws on non-OK statuses (except
+  `ZERO_RESULTS`, which returns `null`) so the Photon fallback runs.
+- **`resolveTheme` no longer bridges the ambient Material `Theme`** — pass
+  `materialTheme:` explicitly. Ambient `FTheme` is also not auto-detected
+  (forui 0.27 exposes no nullable ambient lookup).
+
+### Added
+
+- **Host-owned saved addresses** rendered on Home, with `onShareAddress`,
+  `onEditAddress`, `onDeleteAddress` (`Future<bool>`), `onRequestFromFriend`,
+  and `onPickContact` callbacks. The host owns all persistence.
+- **Receiver details** (`Receiver`: name / phone / dialCode), label chips,
+  `showReceiverDetails`, `dialCode`, `requestFromFriendIcon`, `showPinTooltip`.
+- **`showAddressLabel`** — hide the address-label section on the detail screen;
+  when `false` the saved result's `label` / `labelType` come back `null`.
+- **`AddressPickerStrings`** — every user-visible string (incl.
+  `pinSemanticLabel`) in one place; no `intl` dependency. Interpolated copy
+  (distance, label names, required messages) exposed as functions.
+- `SelectedAddress` now carries `label`, `labelType`, `receiver`, and
+  `savedAddressId` / `isSaved`.
+- `LatLng`, `FThemeData`, `FTheme`, and `FColors` are re-exported from the
+  package barrel, so hosts can use `initialLatLng:` and `config.theme` without a
+  direct `latlong2` / `forui` dependency.
+- **`backButtonStyle`** (`PickerBackButtonStyle`: `plain` / `outlined` /
+  `filled`) — choose the app-bar back button look; all keep a 48dp tap target
+  and a 24dp RTL-aware icon.
+
+### Fixed
+
+- **Security: API key + query redaction** — the API key and the query text
+  (`address` / `latlng` / `input`) are stripped from the URI of every thrown
+  exception, including transport-level `ClientException`s raised by
+  `package:http`, so they never leak via a logged `toString()`.
+- **Security: PII in `toString`** — `Receiver`, `SelectedAddress`,
+  `AddressDetails`, `SavedAddress`, and now also `StructuredAddress`,
+  `GeocodingResult`, and `PlacePrediction` no longer print name / phone /
+  address / coordinate values.
+- **Security: logs gated + redacted** — all `debugPrint` diagnostics run only
+  under `kDebugMode`, and error logs now carry only the error `runtimeType`
+  (no URI, query, coordinates, address text, or host-callback error detail).
+- **HTTP timeouts** — every geocoding request (including Photon) now times out
+  after 10s and triggers the fallback instead of hanging.
+- **Robust autocomplete parsing** — a single malformed Google suggestion is
+  skipped instead of dropping the whole result list.
+- **Double-tap guard** — a fast double-tap on Save/Confirm can no longer
+  `popUntil` past the host's own routes.
+- **Live saved-address list** — Home now renders the host's current
+  `savedAddresses` (minus confirmed deletions), so host updates show through.
+- **Host-callback safety** — `onPickContact` and `onDeleteAddress` are wrapped
+  in try/catch with `mounted` guards; the current-location hook guards state
+  writes after awaits.
+- **Localized location errors** — current-location failures now map to
+  `AddressPickerStrings` instead of hardcoded English.
+- **Accessibility** — the search clear button has a 48dp tap target, the
+  read-only search field exposes button semantics, and saved-address rows merge
+  into a single semantic node.
+- **Reverse-geocode fallback** — Google reverse failures now propagate so the
+  Photon fallback runs, instead of silently returning `null`.
+- **Search icon on the map no longer exits the picker** — on the map-pin screen
+  the search field pushes the home screen rather than popping out of the flow.
+- **Theme & typography consistency** — all screens now draw colours, the font
+  family, and a single ForUI type scale from the resolved `FThemeData` instead
+  of leaking the ambient Material `Theme.of(context)`; `materialTheme` also
+  bridges the host's body font family. The OSM attribution no longer renders a
+  doubled `©` and sits clear of the locate-me button.
+- Removed the unused `shared_preferences` dependency.
+
 ## 0.1.1
 
 ### Added

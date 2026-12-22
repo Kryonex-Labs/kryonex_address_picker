@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 import 'package:kryonex_address_picker/kryonex_address_picker.dart';
 
 void main() {
@@ -44,6 +45,36 @@ void main() {
       const config = AddressPickerConfig(attributionStyle: null);
       expect(config.attributionStyle, isNull);
     });
+
+    test('redesign defaults are settled', () {
+      const config = AddressPickerConfig();
+      expect(config.savedAddresses, isEmpty);
+      expect(config.osmUserAgentPackageName, 'com.kryonex.address_picker');
+      expect(config.showPinTooltip, isTrue);
+      expect(config.showReceiverDetails, isTrue);
+      expect(config.labelOptions, const [
+        AddressLabelType.home,
+        AddressLabelType.work,
+        AddressLabelType.other,
+      ]);
+      expect(config.dialCode, '+91');
+      expect(config.requestFromFriendIcon, FLucideIcons.messageCircle);
+      expect(config.searchLanguage, isNull);
+      expect(config.onShareAddress, isNull);
+      expect(config.onPickContact, isNull);
+    });
+
+    test('strings default to const AddressPickerStrings', () {
+      const config = AddressPickerConfig();
+      expect(config.strings.searchHint, 'Search address');
+      expect(config.strings.saveAddress, 'Save address');
+      expect(config.strings.confirmLocation, 'Confirm location');
+    });
+
+    test('effectiveDetailFields defaults to AddressFieldSpec.defaults', () {
+      const config = AddressPickerConfig();
+      expect(config.effectiveDetailFields, AddressFieldSpec.defaults);
+    });
   });
 
   group('AddressPickerAttribution.osm', () {
@@ -58,10 +89,10 @@ void main() {
       );
     });
 
-    test('defaults alignment to bottomRight', () {
+    test('anchors to bottomLeft so it clears the locate-me FAB', () {
       expect(
         AddressPickerAttribution.osm.alignment,
-        MapAttributionAlignment.bottomRight,
+        MapAttributionAlignment.bottomLeft,
       );
     });
   });

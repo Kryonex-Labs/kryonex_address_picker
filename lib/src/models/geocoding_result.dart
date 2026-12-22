@@ -177,7 +177,7 @@ class GeocodingResult {
   }
 
   @override
-  String toString() => 'GeocodingResult($displayName)';
+  String toString() => 'GeocodingResult(<redacted>)';
 
   /// Parses a single place object from a Places API (New) place details
   /// response.

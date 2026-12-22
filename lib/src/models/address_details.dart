@@ -80,7 +80,7 @@ class AddressDetails {
   }
 
   @override
-  String toString() => 'AddressDetails($values)';
+  String toString() => 'AddressDetails(<redacted>)';
 
   static bool _mapEquals(Map<String, String?> a, Map<String, String?> b) {
     if (a.length != b.length) return false;

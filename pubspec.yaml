@@ -1,6 +1,6 @@
 name: kryonex_address_picker
 description: An opinionated, search-first address picker for Flutter with map confirmation, selectable OpenStreetMap or Google Maps rendering, and structured address output.
-version: 0.1.1
+version: 0.2.0
 homepage: https://github.com/Kryonex-Labs/kryonex_address_picker
 documentation: https://pub.dev/documentation/kryonex_address_picker/latest/
 repository: https://github.com/Kryonex-Labs/kryonex_address_picker
@@ -17,7 +17,6 @@ dependencies:
   flutter_map: ^8.3.0
   latlong2: ^0.10.1
   http: ^1.2.0
-  shared_preferences: ^2.3.0
   geolocator: ^14.1.2
   google_maps_flutter: ^2.18.0
 

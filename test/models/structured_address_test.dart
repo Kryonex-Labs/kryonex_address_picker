@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kryonex_address_picker/kryonex_address_picker.dart';
-import 'package:latlong2/latlong.dart';
 
 void main() {
   group('StructuredAddress', () {

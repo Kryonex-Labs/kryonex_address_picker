@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'models/address_details.dart';
+import 'models/saved_address.dart';
 import 'models/selected_address.dart';
 import 'models/structured_address.dart';
 import 'screens/address_detail_screen.dart';
-import 'screens/map_confirm_screen.dart';
-import 'screens/search_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/map_pin_screen.dart';
 import 'theme/picker_theme.dart';
 
 /// Shows the address picker as a full-screen page.
 ///
-/// Returns a [SelectedAddress] if the user completes the flow, or
-/// `null` if they dismiss the picker at any point.
+/// Returns a [SelectedAddress] if the user completes the flow, or `null` if
+/// they dismiss the picker at any point.
 ///
 /// ```dart
 /// final result = await showAddressPicker(context);
@@ -22,16 +22,10 @@ import 'theme/picker_theme.dart';
 /// }
 /// ```
 ///
-/// [initialLatLng] opens the map confirm screen directly at that coordinate
-/// with the pin placed, skipping search. Use for edit-address flows.
-/// [AddressPickerConfig.initialLocation] remains a camera-only fallback.
-///
-/// ```dart
-/// final result = await showAddressPicker(
-///   context,
-///   initialLatLng: LatLng(37.7749, -122.4194),
-/// );
-/// ```
+/// With no [initialLatLng] the flow opens on the home screen (search + saved
+/// addresses). Pass [initialLatLng] to open the map-pin screen directly at that
+/// coordinate (e.g. an edit-address flow); the search field then pushes the home
+/// screen rather than exiting the picker.
 Future<SelectedAddress?> showAddressPicker(
   BuildContext context, {
   AddressPickerConfig? config,
@@ -61,78 +55,87 @@ class _AddressPickerFlow extends StatefulWidget {
 }
 
 class _AddressPickerFlowState extends State<_AddressPickerFlow> {
-  void _onAddressSelected(StructuredAddress address) {
-    // Navigate to map confirmation.
+  /// Guards against a double-tap on Save/Confirm firing [_returnResult] twice,
+  /// which would `popUntil` past the host's own routes.
+  bool _returning = false;
+
+  void _onSearchResultSelected(StructuredAddress address) =>
+      _pushMapPin(address: address);
+
+  void _onUseCurrentLocation(LatLng latLng) => _pushMapPin(latLng: latLng);
+
+  void _onAddNewAddress() => _pushMapPin();
+
+  void _onSavedSelected(SavedAddress saved) =>
+      _returnResult(SelectedAddress.fromSaved(saved));
+
+  /// Pushes the map-pin screen. Its search field pops back to whatever is below
+  /// (the home screen), never out of the picker.
+  void _pushMapPin({StructuredAddress? address, LatLng? latLng}) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => MapConfirmScreen(
+        builder: (_) => MapPinScreen(
           config: widget.config,
           initialAddress: address,
-          onConfirm: _onMapConfirmed,
-        ),
-      ),
-    );
-  }
-
-  void _onPickOnMap() {
-    // Navigate to map confirmation without an initial address.
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MapConfirmScreen(
-          config: widget.config,
-          initialAddress: null,
-          onConfirm: _onMapConfirmed,
-        ),
-      ),
-    );
-  }
-
-  void _onCurrentLocationLatLng(LatLng latLng) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MapConfirmScreen(
-          config: widget.config,
-          initialAddress: null,
           initialLatLng: latLng,
           onConfirm: _onMapConfirmed,
+          onSearchTap: () => Navigator.of(context).pop(),
         ),
       ),
     );
   }
 
-  Future<void> _onMapConfirmed(StructuredAddress address) async {
+  /// Pushes the home screen above a root map (the [initialLatLng] flow), so the
+  /// search field still reaches search without exiting the picker.
+  void _pushHome() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _buildHome()));
+  }
+
+  Widget _buildHome() {
+    return HomeScreen(
+      config: widget.config,
+      onSearchResultSelected: _onSearchResultSelected,
+      onUseCurrentLocation: _onUseCurrentLocation,
+      onAddNewAddress: _onAddNewAddress,
+      onSavedSelected: _onSavedSelected,
+    );
+  }
+
+  void _onMapConfirmed(StructuredAddress address) {
     if (!widget.config.showDetailScreen) {
-      // Skip detail step — return immediately.
-      _returnResult(address, null);
+      _returnResult(SelectedAddress(address: address));
       return;
     }
 
-    // Present the detail sheet as a frosted-glass modal over the map.
-    final details = await showAddressDetailSheet(
-      context,
-      config: widget.config,
-      address: address,
-      fields: widget.config.effectiveDetailFields,
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DetailsScreen(
+          config: widget.config,
+          address: address,
+          // "Change" pops back to the map-pin screen.
+          onChange: () => Navigator.of(context).pop(),
+          onSave: (result) => _returnResult(
+            SelectedAddress(
+              address: address,
+              details: result.details,
+              label: result.label,
+              labelType: result.labelType,
+              receiver: result.receiver,
+            ),
+          ),
+        ),
+      ),
     );
-
-    if (!mounted) return;
-
-    if (details != null) {
-      _returnResult(address, details);
-    }
-    // A null result means the sheet was dismissed; the user stays on the map
-    // to re-confirm or pick a different location.
   }
 
-  void _returnResult(StructuredAddress address, AddressDetails? details) {
-    final result = SelectedAddress(address: address, details: details);
-
+  void _returnResult(SelectedAddress result) {
+    if (_returning) return;
+    _returning = true;
     final navigator = Navigator.of(context);
     final flowRoute = ModalRoute.of(context);
 
-    // Pop the intermediate screens (map confirm, detail) stacked above the
-    // picker flow, then pop the flow route itself with the result so it is
-    // delivered to the `showAddressPicker` caller.
+    // Pop the intermediate screens stacked above the flow, then pop the flow
+    // route itself with the result so it reaches the `showAddressPicker` caller.
     navigator.popUntil((route) => route == flowRoute);
     navigator.pop(result);
   }
@@ -141,18 +144,14 @@ class _AddressPickerFlowState extends State<_AddressPickerFlow> {
   Widget build(BuildContext context) {
     final latLng = widget.initialLatLng;
     if (latLng != null) {
-      return MapConfirmScreen(
+      return MapPinScreen(
         config: widget.config,
         initialAddress: null,
         initialLatLng: latLng,
         onConfirm: _onMapConfirmed,
+        onSearchTap: _pushHome,
       );
     }
-    return SearchScreen(
-      config: widget.config,
-      onAddressSelected: _onAddressSelected,
-      onPickOnMap: _onPickOnMap,
-      onCurrentLocation: _onCurrentLocationLatLng,
-    );
+    return _buildHome();
   }
 }

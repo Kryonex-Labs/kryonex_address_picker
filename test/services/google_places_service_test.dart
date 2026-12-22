@@ -424,6 +424,49 @@ void main() {
         );
       },
     );
+
+    test('thrown ClientException never leaks the API key', () async {
+      stubGet(httpResponse(googleErrorBody('REQUEST_DENIED')));
+
+      try {
+        await service.search('cafe');
+        fail('expected ClientException');
+      } on http.ClientException catch (e) {
+        expect(e.toString(), isNot(contains('test-key')));
+        expect(e.uri?.queryParameters.containsKey('key'), isNot(isTrue));
+      }
+    });
+
+    test('thrown ClientException on non-200 never leaks the API key', () async {
+      stubGet(httpResponse('error', status: 500));
+
+      try {
+        await service.search('cafe');
+        fail('expected ClientException');
+      } on http.ClientException catch (e) {
+        expect(e.toString(), isNot(contains('test-key')));
+      }
+    });
+
+    test('transport ClientException is re-thrown with a sanitised URI', () async {
+      // package:http's own ClientException embeds the full request URI (key,
+      // address) in its toString; the service must strip it before it escapes.
+      final leaky = Uri.parse(
+        'https://maps.googleapis.com/maps/api/geocode/json'
+        '?address=secret-place&key=test-key',
+      );
+      when(() => client.get(any(), headers: any(named: 'headers')))
+          .thenThrow(http.ClientException('boom', leaky));
+
+      try {
+        await service.search('secret-place');
+        fail('expected ClientException');
+      } on http.ClientException catch (e) {
+        expect(e.toString(), isNot(contains('test-key')));
+        expect(e.toString(), isNot(contains('secret-place')));
+        expect(e.toString(), isNot(contains('key=')));
+      }
+    });
   });
 
   // ── reverse ───────────────────────────────────────────────────────────────
@@ -453,11 +496,29 @@ void main() {
       expect(uri.queryParameters['key'], 'test-key');
     });
 
-    test('returns null for non-OK API status', () async {
+    test('returns null for ZERO_RESULTS API status', () async {
       stubGet(httpResponse(googleEmptyBody()));
 
       expect(await service.reverse(0, 0), isNull);
     });
+
+    test(
+      'throws on non-OK, non-ZERO_RESULTS status so fallback runs',
+      () async {
+        stubGet(httpResponse(googleErrorBody('REQUEST_DENIED')));
+
+        await expectLater(
+          () => service.reverse(0, 0),
+          throwsA(
+            isA<http.ClientException>().having(
+              (e) => e.message,
+              'message',
+              contains('REQUEST_DENIED'),
+            ),
+          ),
+        );
+      },
+    );
 
     test('returns null when results list is empty', () async {
       stubGet(httpResponse('{"status":"OK","results":[]}'));

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:kryonex_address_picker/kryonex_address_picker.dart';
-import 'package:latlong2/latlong.dart';
 
 /// Test fixtures: canonical Photon payloads and model builders.
 ///

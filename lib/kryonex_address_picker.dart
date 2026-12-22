@@ -26,8 +26,12 @@ export 'src/models/address_attribute.dart';
 export 'src/models/address_detail_field.dart';
 export 'src/models/address_details.dart';
 export 'src/models/address_field_spec.dart';
+export 'src/models/address_label_type.dart';
+export 'src/models/address_picker_strings.dart';
 export 'src/models/geocoding_result.dart';
 export 'src/models/place_prediction.dart';
+export 'src/models/receiver.dart';
+export 'src/models/saved_address.dart';
 export 'src/models/selected_address.dart';
 export 'src/models/structured_address.dart';
 
@@ -38,7 +42,14 @@ export 'src/theme/picker_theme.dart'
         AddressPickerAttribution,
         AddressPickerMapProvider,
         MapAttributionAlignment,
-        MapDarkMode;
+        MapDarkMode,
+        PickerBackButtonStyle;
+
+// Re-exported dependency types that appear in the public API, so hosts can use
+// `showAddressPicker(initialLatLng:)` and `AddressPickerConfig(theme:)` /
+// `SavedAddress` without declaring a direct dependency on `latlong2` or `forui`.
+export 'package:forui/forui.dart' show FColors, FThemeData, FTheme;
+export 'package:latlong2/latlong.dart' show LatLng;
 
 // Services (public for advanced usage / custom implementations)
 export 'src/services/geocoding_service.dart';

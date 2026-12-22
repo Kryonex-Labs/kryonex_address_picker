@@ -51,8 +51,9 @@ void main() {
       expect(full.hashCode, isNot(differentPlaceId.hashCode));
     });
 
-    test('toString includes fullText', () {
-      expect(full.toString(), contains('Main Street 1, London, UK'));
+    test('toString redacts the address text', () {
+      expect(full.toString(), 'PlacePrediction(<redacted>)');
+      expect(full.toString(), isNot(contains('Main Street 1, London, UK')));
     });
 
     test('secondaryText may be empty string', () {

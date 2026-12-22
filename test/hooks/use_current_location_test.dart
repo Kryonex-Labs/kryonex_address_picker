@@ -32,7 +32,7 @@ void main() {
       await tester.tap(find.text('fetch'));
       await tester.pumpAndSettle();
 
-      expect(captured!.error, contains('Location services are disabled'));
+      expect(captured!.error, LocationError.serviceDisabled);
       expect(captured!.location, isNull);
       expect(captured!.isLoading, isFalse);
     });
@@ -49,7 +49,7 @@ void main() {
       await tester.tap(find.text('fetch'));
       await tester.pumpAndSettle();
 
-      expect(captured!.error, 'Location permission denied.');
+      expect(captured!.error, LocationError.permissionDenied);
       expect(captured!.location, isNull);
       expect(captured!.isLoading, isFalse);
     });
@@ -67,7 +67,7 @@ void main() {
       await tester.tap(find.text('fetch'));
       await tester.pumpAndSettle();
 
-      expect(captured!.error, 'Failed to get current location.');
+      expect(captured!.error, LocationError.failed);
       expect(captured!.location, isNull);
       expect(captured!.isLoading, isFalse);
     });

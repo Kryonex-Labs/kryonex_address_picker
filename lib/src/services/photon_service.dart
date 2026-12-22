@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../models/geocoding_result.dart';
@@ -18,13 +19,19 @@ import 'geocoding_service.dart';
 class PhotonService implements GeocodingService {
   PhotonService({
     http.Client? client,
-    this.userAgent = 'kryonex_address_picker/0.1.0',
+    this.userAgent = 'kryonex_address_picker/0.2.0',
+    this.timeout = const Duration(seconds: 10),
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
 
   /// User-Agent header sent with every request.
   final String userAgent;
+
+  /// Per-request network timeout. A [TimeoutException] is caught like any other
+  /// error, so a timed-out request returns empty/null and the Google→Photon
+  /// fallback still behaves.
+  final Duration timeout;
 
   static const _baseUrl = 'https://photon.komoot.io';
 
@@ -48,7 +55,6 @@ class PhotonService implements GeocodingService {
     String? lang,
     int limit = 5,
   }) async {
-    debugPrint('[AddressPicker] Photon.search: "$query"');
     if (query.trim().isEmpty) return [];
 
     // Photon requires repeated `countrycode` params with uppercase values.
@@ -75,7 +81,9 @@ class PhotonService implements GeocodingService {
     );
 
     try {
-      final response = await _client.get(uri, headers: _headers);
+      final response = await _client
+          .get(uri, headers: _headers)
+          .timeout(timeout);
 
       if (response.statusCode != 200) return [];
 
@@ -87,8 +95,10 @@ class PhotonService implements GeocodingService {
             (e) => GeocodingResult.fromPhotonFeature(e as Map<String, dynamic>),
           )
           .toList();
-    } catch (e, trace) {
-      debugPrint('[AddressPicker] Photon.search error: $e\n$trace');
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[AddressPicker] Photon.search failed: ${e.runtimeType}');
+      }
       return [];
     }
   }
@@ -98,12 +108,13 @@ class PhotonService implements GeocodingService {
   /// Returns `null` if the coordinate cannot be resolved.
   @override
   Future<StructuredAddress?> reverse(double lat, double lon) async {
-    debugPrint('[AddressPicker] Photon.reverse: ($lat, $lon)');
     final uri = Uri.parse('$_baseUrl/reverse')
         .replace(queryParameters: {'lat': '$lat', 'lon': '$lon', 'limit': '1'});
 
     try {
-      final response = await _client.get(uri, headers: _headers);
+      final response = await _client
+          .get(uri, headers: _headers)
+          .timeout(timeout);
 
       if (response.statusCode != 200) return null;
 
@@ -116,8 +127,10 @@ class PhotonService implements GeocodingService {
       return GeocodingResult.fromPhotonFeature(
         features.first as Map<String, dynamic>,
       ).toStructuredAddress();
-    } catch (e, trace) {
-      debugPrint('[AddressPicker] Photon.reverse error: $e\n$trace');
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[AddressPicker] Photon.reverse failed: ${e.runtimeType}');
+      }
       return null;
     }
   }
