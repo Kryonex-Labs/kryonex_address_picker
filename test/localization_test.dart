@@ -48,6 +48,8 @@ const _detailStrings = AddressPickerStrings(
   changeLocation: 'X-Change',
   addAddressSectionTitle: 'X-AddAddress',
   labelSectionTitle: 'X-LabelSection',
+  customLabelTitle: 'X-CustomTitle',
+  customLabelHint: 'X-CustomHint',
   receiverSectionTitle: 'X-Receiver',
   saveAddress: 'X-Save',
 );

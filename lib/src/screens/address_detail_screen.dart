@@ -75,6 +75,8 @@ class DetailsScreen extends HookWidget {
     );
     final receiverName = useTextEditingController();
     final receiverPhone = useTextEditingController();
+    final customLabel = useTextEditingController();
+    final customLabelKey = useMemoized(() => GlobalKey());
     final selectedLabel = useState<AddressLabelType?>(null);
     final touched = useState<Set<String>>(const {});
     final tick = useState(0);
@@ -105,6 +107,24 @@ class DetailsScreen extends HookWidget {
         }
       };
     }, [controllers]);
+
+    // Scroll the custom-label field into view when "Other" is picked, so the
+    // keyboard doesn't cover it.
+    useEffect(() {
+      if (selectedLabel.value == AddressLabelType.other) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final ctx = customLabelKey.currentContext;
+          if (ctx != null) {
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0.5,
+              duration: const Duration(milliseconds: 250),
+            );
+          }
+        });
+      }
+      return null;
+    }, [selectedLabel.value]);
 
     final theme = resolveTheme(
       context,
@@ -173,10 +193,17 @@ class DetailsScreen extends HookWidget {
         }
       }
       final label = config.showAddressLabel ? selectedLabel.value : null;
+      String? labelText;
+      if (label != null) {
+        final custom = customLabel.text.trim();
+        labelText = label == AddressLabelType.other && custom.isNotEmpty
+            ? custom
+            : strings.labelName(label);
+      }
       onSave(
         DetailsResult(
           details: AddressDetails.fromValues(values),
-          label: label == null ? null : strings.labelName(label),
+          label: labelText,
           labelType: label,
           receiver: receiver,
         ),
@@ -245,6 +272,20 @@ class DetailsScreen extends HookWidget {
                         colors: colors,
                         theme: theme,
                         strings: strings,
+                      ),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        alignment: Alignment.topCenter,
+                        child: selectedLabel.value == AddressLabelType.other
+                            ? CustomLabelField(
+                                fieldKey: customLabelKey,
+                                controller: customLabel,
+                                strings: strings,
+                                theme: theme,
+                                colors: colors,
+                                onSubmitted: save,
+                              )
+                            : const SizedBox(width: double.infinity),
                       ),
                     ],
                     if (config.showReceiverDetails) ...[

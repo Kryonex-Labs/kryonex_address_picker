@@ -45,6 +45,46 @@ class LabelChips extends StatelessWidget {
   }
 }
 
+/// Free-text field for naming an "Other" address label. Shown directly under
+/// the chip row when [AddressLabelType.other] is selected. Styled like the
+/// detail fields (typography sm); limited to 30 characters with the counter
+/// suppressed to avoid clutter.
+class CustomLabelField extends StatelessWidget {
+  const CustomLabelField({
+    super.key,
+    required this.fieldKey,
+    required this.controller,
+    required this.strings,
+    required this.theme,
+    required this.colors,
+    required this.onSubmitted,
+  });
+
+  final Key fieldKey;
+  final TextEditingController controller;
+  final AddressPickerStrings strings;
+  final FThemeData theme;
+  final FColors colors;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: fieldKey,
+      padding: const EdgeInsets.only(top: 12),
+      child: FTextField(
+        control: FTextFieldControl.managed(controller: controller),
+        label: Text(strings.customLabelTitle),
+        hint: strings.customLabelHint,
+        maxLength: 30,
+        counterBuilder: (_, _, _, _) => null,
+        textInputAction: TextInputAction.done,
+        onSubmit: (_) => onSubmitted(),
+      ),
+    );
+  }
+}
+
 class _Chip extends StatelessWidget {
   const _Chip({
     required this.label,

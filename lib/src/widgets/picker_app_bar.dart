@@ -65,8 +65,13 @@ class PickerAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// Key on the visible circle drawn by the outlined / filled back-button styles
+/// (absent for the plain style). Exposed for widget tests.
+const pickerBackButtonCircleKey = ValueKey('pickerBackButtonCircle');
+
 /// Back button honouring [PickerBackButtonStyle]. Keeps a 48dp tap target and a
-/// 24dp icon that flips under RTL across all three styles.
+/// 24dp icon that flips under RTL across all three styles. Exposes a single
+/// merged semantics node (button + label + tap action).
 class _BackButton extends StatelessWidget {
   const _BackButton({
     required this.style,
@@ -92,6 +97,7 @@ class _BackButton extends StatelessWidget {
     final Widget visual = switch (style) {
       PickerBackButtonStyle.plain => icon,
       PickerBackButtonStyle.outlined => Container(
+        key: pickerBackButtonCircleKey,
         width: 40,
         height: 40,
         decoration: BoxDecoration(
@@ -101,6 +107,7 @@ class _BackButton extends StatelessWidget {
         child: Center(child: icon),
       ),
       PickerBackButtonStyle.filled => Container(
+        key: pickerBackButtonCircleKey,
         width: 40,
         height: 40,
         decoration: BoxDecoration(
@@ -111,12 +118,18 @@ class _BackButton extends StatelessWidget {
       ),
     };
 
+    // Ripple radius matches the 40dp visible circle for outlined/filled; the
+    // plain style keeps the larger 24dp ripple of the bare icon.
+    final rippleRadius = style == PickerBackButtonStyle.plain ? 24.0 : 20.0;
+
     return Semantics(
       button: true,
       label: semanticLabel,
+      onTap: onBack,
+      excludeSemantics: true,
       child: InkResponse(
         onTap: onBack,
-        radius: 24,
+        radius: rippleRadius,
         customBorder: const CircleBorder(),
         child: SizedBox(width: 48, height: 48, child: Center(child: visual)),
       ),

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1
+
+### Added
+
+- **Custom "Other" label** — selecting the `Other` label chip reveals a 30-char
+  free-text field (strings `customLabelTitle` / `customLabelHint`); the typed
+  name is returned as `label` with `labelType` still `other`, and falls back to
+  the default "Other" copy when left empty.
+
+### Fixed
+
+- **Back-button accessibility** — the app-bar back button now exposes a single
+  merged semantics node (button + label + tap action) instead of nested nodes,
+  and the outlined / filled styles use a ripple radius that matches their 40dp
+  circle.
+
 ## 0.2.0
 
 Breaking redesign of the entire flow: `Home → Map pin → Details`, with
