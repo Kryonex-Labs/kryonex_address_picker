@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:kryonex_address_picker/kryonex_address_picker.dart';
 import 'package:kryonex_address_picker/src/screens/address_detail_screen.dart';
+import 'package:kryonex_address_picker/src/widgets/label_chips.dart';
 
 import '../_support/fixtures.dart';
 import '../_support/map_http_overrides.dart';
@@ -40,6 +41,11 @@ Future<DetailsResult?> pumpDetails(
   await advance(tester);
   return captured;
 }
+
+Finder customLabelField() => find.descendant(
+  of: find.byType(CustomLabelField),
+  matching: find.byType(EditableText),
+);
 
 FilledButton saveButton(WidgetTester tester) =>
     tester.widget<FilledButton>(find.byType(FilledButton));
@@ -89,6 +95,127 @@ void main() {
       expect(result, isNotNull);
       expect(result!.labelType, AddressLabelType.work);
       expect(result!.label, 'Work');
+    });
+
+    testWidgets('custom-label field only shows when Other is selected', (
+      tester,
+    ) async {
+      await pumpDetails(tester);
+
+      expect(find.text('Label name'), findsNothing);
+
+      await tester.tap(find.text('Other'));
+      await advance(tester);
+      expect(find.text('Label name'), findsOneWidget);
+
+      await tester.tap(find.text('Home'));
+      await advance(tester);
+      expect(find.text('Label name'), findsNothing);
+    });
+
+    testWidgets('custom text is returned as the label with labelType other', (
+      tester,
+    ) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+      await tester.tap(find.text('Other'));
+      await advance(tester);
+      // The custom-label field is the last EditableText on the page.
+      await tester.enterText(customLabelField(), "Mom's place");
+      await advance(tester);
+
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result!.label, "Mom's place");
+      expect(result!.labelType, AddressLabelType.other);
+    });
+
+    testWidgets('empty custom text falls back to the default Other label', (
+      tester,
+    ) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+      await tester.tap(find.text('Other'));
+      await advance(tester);
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result!.label, 'Other');
+      expect(result!.labelType, AddressLabelType.other);
+    });
+
+    testWidgets('switching to Home hides the field and returns the Home label', (
+      tester,
+    ) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+      await tester.tap(find.text('Other'));
+      await advance(tester);
+      await tester.enterText(customLabelField(), "Mom's place");
+      await advance(tester);
+      await tester.tap(find.text('Home'));
+      await advance(tester);
+
+      expect(find.text('Label name'), findsNothing);
+
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result!.label, 'Home');
+      expect(result!.labelType, AddressLabelType.home);
+    });
+
+    testWidgets('custom label is limited to 30 characters', (tester) async {
+      DetailsResult? result;
+      await pumpDetails(
+        tester,
+        config: const AddressPickerConfig(
+          detailFields: [AddressFieldSpec.houseAndFloor],
+        ),
+        onSave: (r) => result = r,
+      );
+
+      await tester.enterText(find.byType(EditableText).first, '12A');
+      await advance(tester);
+      await tester.tap(find.text('Other'));
+      await advance(tester);
+      await tester.enterText(
+        customLabelField(),
+        'a' * 40, // 40 chars entered, 30 enforced.
+      );
+      await advance(tester);
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+
+      expect(result!.label!.length, 30);
     });
 
     testWidgets('receiver section hidden when showReceiverDetails false', (

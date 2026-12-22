@@ -45,6 +45,8 @@ class AddressPickerStrings {
     this.changeLocation = 'Change',
     this.addAddressSectionTitle = 'Add address',
     this.labelSectionTitle = 'Add address label',
+    this.customLabelTitle = 'Label name',
+    this.customLabelHint = "e.g. Mom's place, Gym",
     this.receiverSectionTitle = 'Add receiver details',
     this.receiverNameLabel = "Receiver's Name",
     this.receiverPhoneLabel = "Receiver's Phone Number",
@@ -110,6 +112,13 @@ class AddressPickerStrings {
   /// Section header above the address detail fields ("Add address").
   final String addAddressSectionTitle;
   final String labelSectionTitle;
+
+  /// Label for the free-text field shown when the "Other" label chip is picked.
+  final String customLabelTitle;
+
+  /// Hint for the custom-label field (e.g. "e.g. Mom's place, Gym").
+  final String customLabelHint;
+
   final String receiverSectionTitle;
   final String receiverNameLabel;
   final String receiverPhoneLabel;
@@ -201,6 +210,8 @@ class AddressPickerStrings {
     String? changeLocation,
     String? addAddressSectionTitle,
     String? labelSectionTitle,
+    String? customLabelTitle,
+    String? customLabelHint,
     String? receiverSectionTitle,
     String? receiverNameLabel,
     String? receiverPhoneLabel,
@@ -249,6 +260,8 @@ class AddressPickerStrings {
       addAddressSectionTitle:
           addAddressSectionTitle ?? this.addAddressSectionTitle,
       labelSectionTitle: labelSectionTitle ?? this.labelSectionTitle,
+      customLabelTitle: customLabelTitle ?? this.customLabelTitle,
+      customLabelHint: customLabelHint ?? this.customLabelHint,
       receiverSectionTitle: receiverSectionTitle ?? this.receiverSectionTitle,
       receiverNameLabel: receiverNameLabel ?? this.receiverNameLabel,
       receiverPhoneLabel: receiverPhoneLabel ?? this.receiverPhoneLabel,
