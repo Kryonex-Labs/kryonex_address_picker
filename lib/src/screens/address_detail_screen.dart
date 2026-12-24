@@ -43,6 +43,8 @@ class DetailsScreen extends HookWidget {
     required this.address,
     required this.onChange,
     required this.onSave,
+    this.initialLabelType,
+    this.initialLabel,
   });
 
   /// Picker configuration.
@@ -56,6 +58,14 @@ class DetailsScreen extends HookWidget {
 
   /// Called with the collected details when the user saves.
   final ValueChanged<DetailsResult> onSave;
+
+  /// Label chip preselected on open; ignored when not in
+  /// [AddressPickerConfig.labelOptions].
+  final AddressLabelType? initialLabelType;
+
+  /// Custom label text prefilled when [initialLabelType] is
+  /// [AddressLabelType.other].
+  final String? initialLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -75,9 +85,19 @@ class DetailsScreen extends HookWidget {
     );
     final receiverName = useTextEditingController();
     final receiverPhone = useTextEditingController();
-    final customLabel = useTextEditingController();
+    final initialType = config.labelOptions.contains(initialLabelType)
+        ? initialLabelType
+        : null;
+    final initialCustom = initialLabel?.trim() ?? '';
+    final customLabel = useTextEditingController(
+      text:
+          initialType == AddressLabelType.other &&
+              initialCustom != strings.labelName(AddressLabelType.other)
+          ? initialCustom
+          : '',
+    );
     final customLabelKey = useMemoized(() => GlobalKey());
-    final selectedLabel = useState<AddressLabelType?>(null);
+    final selectedLabel = useState<AddressLabelType?>(initialType);
     final touched = useState<Set<String>>(const {});
     final tick = useState(0);
 
@@ -148,15 +168,21 @@ class DetailsScreen extends HookWidget {
       );
     }
 
-    final canSave = fields.every(
-      (field) =>
-          field.validate(
-            controllers[field.key]!.text,
-            label: field.resolvedLabel(strings),
-            requiredMessage: strings.fieldRequired,
-          ) ==
-          null,
-    );
+    final labelMissing =
+        config.showAddressLabel &&
+        config.requireAddressLabel &&
+        selectedLabel.value == null;
+    final canSave =
+        !labelMissing &&
+        fields.every(
+          (field) =>
+              field.validate(
+                controllers[field.key]!.text,
+                label: field.resolvedLabel(strings),
+                requiredMessage: strings.fieldRequired,
+              ) ==
+              null,
+        );
 
     Future<void> pickContact() async {
       try {

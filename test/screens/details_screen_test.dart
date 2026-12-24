@@ -19,6 +19,8 @@ Future<DetailsResult?> pumpDetails(
   AddressPickerConfig config = const AddressPickerConfig(),
   VoidCallback? onChange,
   void Function(DetailsResult)? onSave,
+  AddressLabelType? initialLabelType,
+  String? initialLabel,
 }) async {
   DetailsResult? captured;
   // Tall surface so the whole page (incl. label + receiver sections) lays out
@@ -30,6 +32,8 @@ Future<DetailsResult?> pumpDetails(
       home: DetailsScreen(
         config: config,
         address: buildAddress(),
+        initialLabelType: initialLabelType,
+        initialLabel: initialLabel,
         onChange: onChange ?? () {},
         onSave: (r) {
           captured = r;
@@ -55,6 +59,143 @@ void main() {
   installMapHttpOverrides();
 
   group('DetailsScreen', () {
+    group('initial label (0.2.2)', () {
+      const config = AddressPickerConfig(
+        detailFields: [AddressFieldSpec.houseAndFloor],
+      );
+
+      Future<void> fillAndSave(WidgetTester tester) async {
+        await tester.enterText(find.byType(EditableText).first, '12A');
+        await advance(tester);
+        await tester.tap(find.text('Save address'));
+        await advance(tester);
+      }
+
+      testWidgets('initialLabelType preselects the chip and is returned', (
+        tester,
+      ) async {
+        DetailsResult? result;
+        await pumpDetails(
+          tester,
+          config: config,
+          initialLabelType: AddressLabelType.work,
+          onSave: (r) => result = r,
+        );
+        await fillAndSave(tester);
+
+        expect(result!.labelType, AddressLabelType.work);
+        expect(result!.label, 'Work');
+      });
+
+      testWidgets('Other + initialLabel prefills the custom field', (
+        tester,
+      ) async {
+        DetailsResult? result;
+        await pumpDetails(
+          tester,
+          config: config,
+          initialLabelType: AddressLabelType.other,
+          initialLabel: "Mom's place",
+          onSave: (r) => result = r,
+        );
+
+        expect(find.byType(CustomLabelField), findsOneWidget);
+        expect(
+          tester.widget<EditableText>(customLabelField()).controller.text,
+          "Mom's place",
+        );
+
+        await fillAndSave(tester);
+        expect(result!.labelType, AddressLabelType.other);
+        expect(result!.label, "Mom's place");
+      });
+
+      testWidgets('initialLabel equal to the default Other name is not '
+          'prefilled', (tester) async {
+        await pumpDetails(
+          tester,
+          config: config,
+          initialLabelType: AddressLabelType.other,
+          initialLabel: 'Other',
+        );
+
+        expect(
+          tester.widget<EditableText>(customLabelField()).controller.text,
+          isEmpty,
+        );
+      });
+
+      testWidgets('initialLabelType missing from labelOptions is ignored', (
+        tester,
+      ) async {
+        DetailsResult? result;
+        await pumpDetails(
+          tester,
+          config: const AddressPickerConfig(
+            detailFields: [AddressFieldSpec.houseAndFloor],
+            labelOptions: [AddressLabelType.home, AddressLabelType.other],
+          ),
+          initialLabelType: AddressLabelType.work,
+          onSave: (r) => result = r,
+        );
+        await fillAndSave(tester);
+
+        expect(result!.labelType, isNull);
+        expect(result!.label, isNull);
+      });
+    });
+
+    group('requireAddressLabel', () {
+      testWidgets('save disabled until a label chip is selected', (
+        tester,
+      ) async {
+        await pumpDetails(
+          tester,
+          config: const AddressPickerConfig(
+            detailFields: [AddressFieldSpec.houseAndFloor],
+            requireAddressLabel: true,
+          ),
+        );
+        await tester.enterText(find.byType(EditableText).first, '12A');
+        await advance(tester);
+        expect(saveButton(tester).onPressed, isNull);
+
+        await tester.tap(find.text('Home'));
+        await advance(tester);
+        expect(saveButton(tester).onPressed, isNotNull);
+      });
+
+      testWidgets('ignored when the label section is hidden', (tester) async {
+        await pumpDetails(
+          tester,
+          config: const AddressPickerConfig(
+            detailFields: [AddressFieldSpec.houseAndFloor],
+            requireAddressLabel: true,
+            showAddressLabel: false,
+          ),
+        );
+        await tester.enterText(find.byType(EditableText).first, '12A');
+        await advance(tester);
+        expect(saveButton(tester).onPressed, isNotNull);
+      });
+
+      testWidgets('preselected initialLabelType satisfies the requirement', (
+        tester,
+      ) async {
+        await pumpDetails(
+          tester,
+          config: const AddressPickerConfig(
+            detailFields: [AddressFieldSpec.houseAndFloor],
+            requireAddressLabel: true,
+          ),
+          initialLabelType: AddressLabelType.home,
+        );
+        await tester.enterText(find.byType(EditableText).first, '12A');
+        await advance(tester);
+        expect(saveButton(tester).onPressed, isNotNull);
+      });
+    });
+
     testWidgets('save disabled until required fields filled', (tester) async {
       await pumpDetails(
         tester,
@@ -163,35 +304,36 @@ void main() {
       expect(result!.labelType, AddressLabelType.other);
     });
 
-    testWidgets('switching to Home hides the field and returns the Home label', (
-      tester,
-    ) async {
-      DetailsResult? result;
-      await pumpDetails(
-        tester,
-        config: const AddressPickerConfig(
-          detailFields: [AddressFieldSpec.houseAndFloor],
-        ),
-        onSave: (r) => result = r,
-      );
+    testWidgets(
+      'switching to Home hides the field and returns the Home label',
+      (tester) async {
+        DetailsResult? result;
+        await pumpDetails(
+          tester,
+          config: const AddressPickerConfig(
+            detailFields: [AddressFieldSpec.houseAndFloor],
+          ),
+          onSave: (r) => result = r,
+        );
 
-      await tester.enterText(find.byType(EditableText).first, '12A');
-      await advance(tester);
-      await tester.tap(find.text('Other'));
-      await advance(tester);
-      await tester.enterText(customLabelField(), "Mom's place");
-      await advance(tester);
-      await tester.tap(find.text('Home'));
-      await advance(tester);
+        await tester.enterText(find.byType(EditableText).first, '12A');
+        await advance(tester);
+        await tester.tap(find.text('Other'));
+        await advance(tester);
+        await tester.enterText(customLabelField(), "Mom's place");
+        await advance(tester);
+        await tester.tap(find.text('Home'));
+        await advance(tester);
 
-      expect(find.text('Label name'), findsNothing);
+        expect(find.text('Label name'), findsNothing);
 
-      await tester.tap(find.text('Save address'));
-      await advance(tester);
+        await tester.tap(find.text('Save address'));
+        await advance(tester);
 
-      expect(result!.label, 'Home');
-      expect(result!.labelType, AddressLabelType.home);
-    });
+        expect(result!.label, 'Home');
+        expect(result!.labelType, AddressLabelType.home);
+      },
+    );
 
     testWidgets('custom label is limited to 30 characters', (tester) async {
       DetailsResult? result;

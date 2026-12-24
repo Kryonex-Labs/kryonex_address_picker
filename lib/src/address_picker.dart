@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'models/address_label_type.dart';
 import 'models/saved_address.dart';
 import 'models/selected_address.dart';
 import 'models/structured_address.dart';
@@ -26,10 +27,17 @@ import 'theme/picker_theme.dart';
 /// addresses). Pass [initialLatLng] to open the map-pin screen directly at that
 /// coordinate (e.g. an edit-address flow); the search field then pushes the home
 /// screen rather than exiting the picker.
+///
+/// Pass [initialLabelType] (and, for [AddressLabelType.other], the custom
+/// [initialLabel]) to preselect the label chip on the detail screen, e.g. when
+/// editing a saved address. A type missing from
+/// [AddressPickerConfig.labelOptions] is ignored.
 Future<SelectedAddress?> showAddressPicker(
   BuildContext context, {
   AddressPickerConfig? config,
   LatLng? initialLatLng,
+  AddressLabelType? initialLabelType,
+  String? initialLabel,
 }) {
   final effectiveConfig = config ?? const AddressPickerConfig();
 
@@ -38,6 +46,8 @@ Future<SelectedAddress?> showAddressPicker(
       builder: (_) => _AddressPickerFlow(
         config: effectiveConfig,
         initialLatLng: initialLatLng,
+        initialLabelType: initialLabelType,
+        initialLabel: initialLabel,
       ),
     ),
   );
@@ -45,10 +55,17 @@ Future<SelectedAddress?> showAddressPicker(
 
 /// Internal widget that orchestrates the multi-screen picker flow.
 class _AddressPickerFlow extends StatefulWidget {
-  const _AddressPickerFlow({required this.config, this.initialLatLng});
+  const _AddressPickerFlow({
+    required this.config,
+    this.initialLatLng,
+    this.initialLabelType,
+    this.initialLabel,
+  });
 
   final AddressPickerConfig config;
   final LatLng? initialLatLng;
+  final AddressLabelType? initialLabelType;
+  final String? initialLabel;
 
   @override
   State<_AddressPickerFlow> createState() => _AddressPickerFlowState();
@@ -112,6 +129,8 @@ class _AddressPickerFlowState extends State<_AddressPickerFlow> {
         builder: (_) => DetailsScreen(
           config: widget.config,
           address: address,
+          initialLabelType: widget.initialLabelType,
+          initialLabel: widget.initialLabel,
           // "Change" pops back to the map-pin screen.
           onChange: () => Navigator.of(context).pop(),
           onSave: (result) => _returnResult(
