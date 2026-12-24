@@ -99,6 +99,9 @@ Open directly on the map (edit-address flow):
 final result = await showAddressPicker(
   context,
   initialLatLng: const LatLng(19.0896, 72.8262),
+  // Preselect the saved label (custom text only applies to `other`).
+  initialLabelType: AddressLabelType.other,
+  initialLabel: "Mom's place",
 );
 ```
 
@@ -145,6 +148,7 @@ Pass an `AddressPickerConfig` to `showAddressPicker`. All fields are optional.
 | `showPinTooltip`        | `bool`                                  | `true`                         | Show the tooltip bubble above the map pin                                   |
 | `labelOptions`          | `List<AddressLabelType>`                | home, work, other              | Label chips offered when saving                                             |
 | `showAddressLabel`      | `bool`                                  | `true`                         | Show the address-label section (hidden → `label`/`labelType` null)          |
+| `requireAddressLabel`   | `bool`                                  | `false`                        | Disable Save until a label chip is selected (needs `showAddressLabel`)      |
 | `showReceiverDetails`   | `bool`                                  | `true`                         | Show the receiver (name/phone) section                                      |
 | `dialCode`              | `String`                                | `'+91'`                        | Default dial code for the receiver phone field                              |
 | `backButtonStyle`       | `PickerBackButtonStyle`                 | `plain`                        | App-bar back button look: `plain`, `outlined` (bordered circle), `filled`   |

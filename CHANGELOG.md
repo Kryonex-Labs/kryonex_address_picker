@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2
+
+### Added
+
+- **Preselected label for edit flows** — `showAddressPicker(initialLabelType:,
+  initialLabel:)` preselects the label chip on the detail screen; with
+  `AddressLabelType.other`, `initialLabel` prefills the custom-name field. A
+  type missing from `labelOptions` is ignored.
+- **`requireAddressLabel`** (default `false`) — when the label section is
+  shown, Save stays disabled until a label chip is selected, so the result
+  always carries a `label`.
+
 ## 0.2.1
 
 ### Added

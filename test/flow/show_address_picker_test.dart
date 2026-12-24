@@ -16,9 +16,16 @@ import '../_support/mock_geocoding.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _Host extends StatefulWidget {
-  const _Host({required this.config, this.initialLatLng});
+  const _Host({
+    required this.config,
+    this.initialLatLng,
+    this.initialLabelType,
+    this.initialLabel,
+  });
   final AddressPickerConfig config;
   final LatLng? initialLatLng;
+  final AddressLabelType? initialLabelType;
+  final String? initialLabel;
   @override
   State<_Host> createState() => _HostState();
 }
@@ -37,6 +44,8 @@ class _HostState extends State<_Host> {
                 context,
                 config: widget.config,
                 initialLatLng: widget.initialLatLng,
+                initialLabelType: widget.initialLabelType,
+                initialLabel: widget.initialLabel,
               );
               if (mounted) setState(() => result = r);
             },
@@ -57,11 +66,18 @@ class _HostState extends State<_Host> {
 Widget buildHost({
   AddressPickerConfig config = const AddressPickerConfig(),
   LatLng? initialLatLng,
+  AddressLabelType? initialLabelType,
+  String? initialLabel,
   ThemeData? appTheme,
 }) {
   return MaterialApp(
     theme: appTheme,
-    home: _Host(config: config, initialLatLng: initialLatLng),
+    home: _Host(
+      config: config,
+      initialLatLng: initialLatLng,
+      initialLabelType: initialLabelType,
+      initialLabel: initialLabel,
+    ),
   );
 }
 
@@ -329,6 +345,38 @@ void main() {
       expect(find.byType(MapPin), findsOneWidget);
 
       await advance(tester);
+    });
+
+    testWidgets('edit flow: initial label reaches the details screen', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(900, 2200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        buildHost(
+          config: AddressPickerConfig(
+            localeAwareSearch: false,
+            showReceiverDetails: false,
+            detailFields: const [AddressFieldSpec.landmarkAndArea],
+            geocodingService: mockSearchService(result),
+          ),
+          initialLatLng: const LatLng(12.34, 56.78),
+          initialLabelType: AddressLabelType.other,
+          initialLabel: 'Clinic',
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await advance(tester);
+      await tester.tap(find.text('Confirm location'));
+      await advance(tester);
+      expect(find.text('Add Address Details'), findsOneWidget);
+
+      await tester.tap(find.text('Save address'));
+      await advance(tester);
+      await advance(tester);
+
+      expect(find.text('label:Clinic'), findsOneWidget);
     });
 
     testWidgets('map-root search pushes Home and never exits the picker', (

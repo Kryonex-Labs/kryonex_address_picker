@@ -146,6 +146,7 @@ class AddressPickerConfig {
       AddressLabelType.other,
     ],
     this.showAddressLabel = true,
+    this.requireAddressLabel = false,
     this.showReceiverDetails = true,
     this.dialCode = '+91',
     this.backButtonStyle = PickerBackButtonStyle.plain,
@@ -311,6 +312,10 @@ class AddressPickerConfig {
   /// the detail screen. When `false`, the section is hidden and the saved
   /// result's `label` / `labelType` come back `null`. Default: true.
   final bool showAddressLabel;
+
+  /// When `true` (and [showAddressLabel] is `true`), Save stays disabled until
+  /// a label chip is selected, so the result always carries a `label`.
+  final bool requireAddressLabel;
 
   /// Whether to show the receiver-details section. Default: true.
   final bool showReceiverDetails;
